@@ -1,0 +1,423 @@
+{
+ "_note": "Orange garden dress (Raw Files/orange: 3 Dola clips + 8 photos). Song: Kesariya (Brahmastra, Arijit Singh) 46.11-73.56 s. Beat 0.6383 s (95.7 BPM). Hook 5 beats (bangles + rose macro, muted) -> drop on 'Kesariya' (song 49.3 s) = shot 2 hero strip. 2nd 'Kesariya' (song 69.1 s, beat 36) = swing hero strip. Ends on backlit walk-away. Text: big 'KESARIYA' layered behind her on the drop, lockup 'rang jaaun', big 'TERA ISHQ' in the lower third at the end (backlit shot, she fills the centre). No whoosh SFX.",
+ "beat": 0.6383,
+ "song": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work/song.wav",
+ "song_start": 46.11,
+ "work": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work",
+ "drop_shot": 2,
+ "act2_shot": -1,
+ "text": false,
+ "hook_desat": true,
+ "out": "../orange_reel/Samar_Orange_Kesariya_Reel_1080p.mp4",
+ "sources": {
+  "o1": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work/o1.mp4",
+  "o2": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work/o2.mp4",
+  "o3": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work/o3.mp4",
+  "p1": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work/p1.mp4",
+  "p2": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work/p2.mp4",
+  "p3": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work/p3.mp4",
+  "p4": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work/p4.mp4",
+  "p5": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work/p5.mp4",
+  "p6": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work/p6.mp4",
+  "p7": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work/p7.mp4",
+  "p8": "D:/YT Explain/video_pipeline/generated_videos/wedding_reels/orange_reel/work/p8.mp4"
+ },
+ "shots": [
+  {
+   "_pose": "HOOK bangles macro, slow push + tilt up",
+   "src": "o1",
+   "in": 0.15,
+   "beats": 3,
+   "speed": 0.5,
+   "grade": "kesar",
+   "tail": 8,
+   "cam": {
+    "z0": 1.28,
+    "z1": 1.16,
+    "ax0": 0.5,
+    "ay0": 0.22,
+    "ease": "out",
+    "ay1": 0.1
+   }
+  },
+  {
+   "_pose": "HOOK rose macro (slit mask)",
+   "src": "o3",
+   "in": 4.3,
+   "beats": 2,
+   "speed": 0.5,
+   "grade": "kesar",
+   "tr": "slit",
+   "cam": {
+    "z0": 1.16,
+    "z1": 1.23,
+    "ax0": 0.44,
+    "ay0": 0.15,
+    "ease": "inout",
+    "ax1": 0.54
+   }
+  },
+  {
+   "_pose": "DROP 'Kesariya' rose-arch turn, big title behind her",
+   "src": "o2",
+   "in": 15.0,
+   "beats": 6,
+   "speed": 0.6,
+   "grade": "kesar",
+   "tr": "flash",
+   "tail": 8,
+   "cam": {
+    "z0": 1.24,
+    "z1": 1.12,
+    "ax0": 0.5,
+    "ay0": 0.22,
+    "ease": "expo",
+    "ay1": 0.16
+   }
+  },
+  {
+   "_pose": "'rang jaaun' face close, editorial lockup",
+   "src": "o1",
+   "in": 4.3,
+   "beats": 4,
+   "speed": 0.5,
+   "grade": "kesar",
+   "tr": "leak",
+   "tail": 8,
+   "cam": {
+    "z0": 1.13,
+    "z1": 1.22,
+    "ax0": 0.47,
+    "ay0": 0.08,
+    "ease": "inout",
+    "ax1": 0.53
+   }
+  },
+  {
+   "_pose": "sunflower smile (6-strip mask in)",
+   "src": "o2",
+   "in": 5.6,
+   "beats": 3,
+   "speed": 0.6,
+   "grade": "kesar",
+   "tr": "strips",
+   "tail": 8,
+   "cam": {
+    "z0": 1.2,
+    "z1": 1.26,
+    "ax0": 0.56,
+    "ay0": 0.12,
+    "ease": "inout",
+    "ax1": 0.46
+   }
+  },
+  {
+   "_pose": "twirl photo, wipe passes BEHIND the sunflower girl",
+   "src": "p7",
+   "in": 0.0,
+   "beats": 3,
+   "speed": 1.0,
+   "grade": "kesar",
+   "tr": "cutout",
+   "tail": 8,
+   "cam": {
+    "z0": 1.34,
+    "z1": 1.15,
+    "ax0": 0.53,
+    "ay0": 0.2,
+    "ease": "out",
+    "ax1": 0.5,
+    "ay1": 0.14
+   }
+  },
+  {
+   "_pose": "'din beete' reaching for leaves (whip)",
+   "src": "o3",
+   "in": 8.3,
+   "beats": 3,
+   "speed": 0.55,
+   "grade": "kesar",
+   "tr": "whip",
+   "cam": {
+    "z0": 1.16,
+    "z1": 1.23,
+    "ax0": 0.56,
+    "ay0": 0.06,
+    "ease": "inout",
+    "ax1": 0.5
+   }
+  },
+  {
+   "_pose": "grass laugh, B&W -> colour pop",
+   "src": "o3",
+   "in": 0.2,
+   "beats": 3,
+   "speed": 0.55,
+   "grade": "kesar",
+   "tr": "pop",
+   "bw_beats": 1,
+   "tail": 8,
+   "cam": {
+    "z0": 1.2,
+    "z1": 1.13,
+    "ax0": 0.5,
+    "ay0": 0.22,
+    "ease": "inout",
+    "ay1": 0.16
+   }
+  },
+  {
+   "_pose": "tree lean photo, 4-strip reveal over the last frame",
+   "src": "p4",
+   "in": 0.0,
+   "beats": 3,
+   "speed": 1.0,
+   "grade": "kesar",
+   "fx": {
+    "type": "reveal",
+    "n": 4,
+    "per": 0.5,
+    "alt": true,
+    "over_prev": true
+   },
+   "cam": {
+    "z0": 1.16,
+    "z1": 1.27,
+    "ax0": 0.44,
+    "ay0": 0.2,
+    "ease": "inout",
+    "ax1": 0.5,
+    "ay1": 0.12
+   }
+  },
+  {
+   "_pose": "'rain saari' garden walk, speed ramp (fast -> slow)",
+   "src": "o1",
+   "in": 20.6,
+   "beats": 3,
+   "grade": "kesar",
+   "tr": "push",
+   "tail": 8,
+   "ramp": [
+    [
+     0,
+     1.0
+    ],
+    [
+     0.35,
+     0.42
+    ],
+    [
+     1,
+     0.38
+    ]
+   ],
+   "cam": {
+    "z0": 1.22,
+    "z1": 1.15,
+    "ax0": 0.46,
+    "ay0": 0.18,
+    "ease": "inout",
+    "ax1": 0.52
+   }
+  },
+  {
+   "_pose": "'khair manaaun' daisy (diagonal mask)",
+   "src": "o1",
+   "in": 15.4,
+   "beats": 3,
+   "speed": 0.5,
+   "grade": "kesar",
+   "tr": "diag",
+   "tail": 10,
+   "cam": {
+    "z0": 1.15,
+    "z1": 1.22,
+    "ax0": 0.52,
+    "ay0": 0.15,
+    "ease": "inout",
+    "ax1": 0.47
+   }
+  },
+  {
+   "_pose": "2nd 'Kesariya' swing, hero strip of B&W cuts behind her",
+   "src": "o2",
+   "in": 18.2,
+   "beats": 4,
+   "speed": 0.6,
+   "grade": "kesar",
+   "tr": "flash",
+   "tail": 10,
+   "fx": {
+    "type": "strip",
+    "hw": 0.22,
+    "rot0": 12,
+    "rot1": -12,
+    "hold": 3,
+    "cy": 0.45,
+    "pool_start": 4
+   },
+   "cam": {
+    "z0": 1.18,
+    "z1": 1.12,
+    "ax0": 0.5,
+    "ay0": 0.15,
+    "ease": "expo"
+   }
+  },
+  {
+   "_pose": "END backlit walk into the sun, big title behind her",
+   "src": "o1",
+   "in": 27.3,
+   "beats": 3,
+   "speed": 0.6,
+   "grade": "kesar",
+   "tr": "dissolve",
+   "cam": {
+    "z0": 1.13,
+    "z1": 1.22,
+    "ax0": 0.5,
+    "ay0": 0.15,
+    "ease": "inout",
+    "ay1": 0.1
+   }
+  }
+ ],
+ "flash_pool": [
+  {
+   "src": "o2",
+   "t": 10.5,
+   "z": 1.2
+  },
+  {
+   "src": "o2",
+   "t": 1.2,
+   "z": 1.18
+  },
+  {
+   "src": "o1",
+   "t": 11.2,
+   "z": 1.18
+  },
+  {
+   "src": "p6",
+   "t": 0.5,
+   "z": 1.22
+  },
+  {
+   "src": "o3",
+   "t": 22.0,
+   "z": 1.2
+  },
+  {
+   "src": "p8",
+   "t": 0.5,
+   "z": 1.2
+  },
+  {
+   "src": "p3",
+   "t": 0.5,
+   "z": 1.2
+  },
+  {
+   "src": "o3",
+   "t": 27.0,
+   "z": 1.2
+  },
+  {
+   "src": "p1",
+   "t": 0.5,
+   "z": 1.2
+  },
+  {
+   "src": "o2",
+   "t": 26.5,
+   "z": 1.15
+  },
+  {
+   "src": "p5",
+   "t": 0.5,
+   "z": 1.2
+  },
+  {
+   "src": "p2",
+   "t": 0.5,
+   "z": 1.2
+  }
+ ],
+ "captions": [
+  {
+   "kind": "big",
+   "beat0": 5.3,
+   "beat1": 10.75,
+   "behind": true,
+   "st": 0.055,
+   "gd": 0.5,
+   "s0": 1.06,
+   "s1": 1.0,
+   "lines": [
+    {
+     "text": "KESARIYA",
+     "size": 270,
+     "y": 800,
+     "track": 6,
+     "maxw": 0.86,
+     "color": [
+      255,
+      150,
+      45
+     ],
+     "alpha": 0.97
+    }
+   ]
+  },
+  {
+   "kind": "lockup",
+   "kicker": "THE KESAR EDIT",
+   "main": "rang jaaun",
+   "beat0": 11.6,
+   "beat1": 14.85,
+   "size": 104
+  },
+  {
+   "kind": "big",
+   "beat0": 40.15,
+   "beat1": 43.0,
+   "behind": false,
+   "st": 0.07,
+   "gd": 0.5,
+   "s0": 1.06,
+   "s1": 1.0,
+   "fout": 0.7,
+   "lines": [
+    {
+     "text": "TERA",
+     "size": 130,
+     "y": 1400,
+     "track": 22,
+     "stroke": 5,
+     "maxw": 0.6,
+     "color": [
+      255,
+      240,
+      220
+     ],
+     "alpha": 0.95
+    },
+    {
+     "text": "ISHQ",
+     "size": 300,
+     "y": 1590,
+     "track": 12,
+     "maxw": 0.8,
+     "color": [
+      255,
+      160,
+      60
+     ],
+     "alpha": 0.97
+    }
+   ]
+  }
+ ]
+}
