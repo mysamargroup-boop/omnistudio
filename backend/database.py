@@ -881,6 +881,11 @@ def db_save_setting(key: str, value: str):
     except Exception as e:
         db_logger.error("[SQLite Error] Save setting: %s", e)
 
+def _readable(values: dict) -> dict:
+    """Drop secrets saved under a lost encryption key, so the .env value is used instead of ciphertext."""
+    return {k: v for k, v in values.items() if not (isinstance(v, str) and v.startswith("gAAAAA"))}
+
+
 def db_get_all_settings() -> dict:
     """Fetch all studio settings from Supabase Cloud or fallback SQLite with transparent decryption."""
     settings_dict = {}
@@ -898,8 +903,8 @@ def db_get_all_settings() -> dict:
                     k = row.get("setting_key")
                     if k:
                         settings_dict[k] = decrypt_secret(val) if (is_sensitive_key(k) or (isinstance(val, str) and val.startswith("gAAAAA"))) else val
-                if settings_dict:
-                    return settings_dict
+                if _readable(settings_dict):
+                    return _readable(settings_dict)
         except Exception as e:
             db_logger.warning("[Supabase Settings Fetch Warning] %s", e)
 
@@ -912,7 +917,7 @@ def db_get_all_settings() -> dict:
                 settings_dict[k] = decrypt_secret(val) if (is_sensitive_key(k) or (isinstance(val, str) and val.startswith("gAAAAA"))) else val
     except Exception as e:
         db_logger.error("[SQLite Settings Fetch Error] %s", e)
-    return settings_dict
+    return _readable(settings_dict)
 
 def db_save_api_key(service: str, key_value: str):
     """Save encrypted API key for a specific service at rest."""

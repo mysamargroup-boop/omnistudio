@@ -213,3 +213,9 @@ def test_email_approval_link_needs_a_click(client):
     assert row("SELECT status FROM users WHERE id = ?", (user["id"],))["status"] == "pending"
     client.post("/api/auth/approve", data={"token": token, "decision": "approve"})
     assert row("SELECT status FROM users WHERE id = ?", (user["id"],))["status"] == "active"
+
+
+def test_unreadable_saved_secret_is_ignored():
+    from database import _readable
+
+    assert _readable({"OPENAI_API_KEY": "gAAAAAlost-key", "name": "x"}) == {"name": "x"}

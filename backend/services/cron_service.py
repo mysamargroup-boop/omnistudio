@@ -90,12 +90,24 @@ class CronSchedulerService:
         today_str = now.strftime("%Y-%m-%d")
         if self.last_backup_timestamp != today_str and now.hour >= 3:
             try:
-                from services.backup_service import create_system_backup
+                from services.backup_service import create_system_backup, ensure_backup_dir, BACKUP_DIR
+                # Every uvicorn worker runs this loop: whoever creates today's marker does the backup.
+                ensure_backup_dir()
+                marker = BACKUP_DIR / f".daily_{today_str}"
+                try:
+                    marker.touch(exist_ok=False)
+                except FileExistsError:
+                    self.last_backup_timestamp = today_str
+                    return
+                for old_marker in BACKUP_DIR.glob(".daily_*"):
+                    if old_marker != marker:
+                        old_marker.unlink(missing_ok=True)
                 res = await asyncio.to_thread(create_system_backup)
                 self.last_backup_timestamp = today_str
                 if res.get("success"):
                     logger.info("Automated daily backup created: %s (%s MB)", res.get("filename"), res.get("size_mb"))
                 else:
+                    marker.unlink(missing_ok=True)
                     logger.warning("Automated daily backup failed: %s", res.get("error"))
             except Exception as e:
                 logger.warning("Automated backup error: %s", e)
