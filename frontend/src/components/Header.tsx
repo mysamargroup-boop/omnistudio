@@ -78,17 +78,15 @@ export default function Header() {
   const [isOnline, setIsOnline] = useState(true);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
 
-  const { user, profile, isPinAuthenticated, isAuthenticated, signOut } = useAuth();
+  const { user, isAuthenticated, signOut } = useAuth();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [howItWorksOpen, setHowItWorksOpen] = useState(false);
   const [brandKitOpen, setBrandKitOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
-  const isAuthed = isAuthenticated || isPinAuthenticated || Boolean(user);
-  const displayName = isPinAuthenticated
-    ? "Samar"
-    : (profile?.full_name || (user?.email?.toLowerCase().includes("samar") ? "Samar" : user?.email?.split('@')[0] || "Samar"));
-  const displayEmail = isPinAuthenticated ? "mysamargroup@gmail.com (PIN Admin)" : (user?.email || "mysamargroup@gmail.com");
+  const isAuthed = isAuthenticated;
+  const displayName = user?.name || "Account";
+  const displayEmail = user?.email || "";
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -452,13 +450,7 @@ export default function Header() {
             className="flex items-center gap-1 sm:gap-2 px-1.5 sm:px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-medium transition-colors cursor-pointer border border-zinc-200 dark:border-zinc-700/60"
             title="User Account & Quick Navigation"
           >
-            {profile?.avatar_url ? (
-              <img
-                src={profile.avatar_url}
-                alt={displayName}
-                className="w-5 h-5 rounded-full object-cover ring-1 ring-emerald-500/40"
-              />
-            ) : isAuthed ? (
+            {isAuthed ? (
               <div className="w-5 h-5 rounded-full bg-gradient-to-tr from-emerald-600 to-teal-400 text-white flex items-center justify-center font-bold text-[10px] shadow-xs">
                 {displayName.charAt(0).toUpperCase()}
               </div>

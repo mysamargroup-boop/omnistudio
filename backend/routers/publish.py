@@ -16,7 +16,6 @@ from services.publish_service import (
     generate_campaign_plan,
     run_creator_mode,
     db_get_connected_accounts,
-    db_connect_account,
     db_disconnect_account,
     db_create_post,
     db_get_post,
@@ -125,10 +124,7 @@ async def get_accounts():
 
 @router.post("/accounts/connect")
 async def connect_account(req: ConnectAccountRequest):
-    if not get_platform_by_id(req.platform):
-        raise HTTPException(status_code=400, detail=f"Unsupported platform: {req.platform}")
-    acc = db_connect_account(req.platform, req.account_name, req.username)
-    return {"success": True, "account": acc}
+    raise HTTPException(status_code=400, detail="Connect accounts from Social Hub (one-click authorisation).")
 
 @router.delete("/accounts/{account_id}")
 async def disconnect_account(account_id: str):

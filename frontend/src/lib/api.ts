@@ -26,25 +26,7 @@ export function getApiBase(): string {
 
 function getBackendToken(): string | null {
   if (typeof window === "undefined") return null;
-  const sessionToken = sessionStorage.getItem("omnistudio_backend_jwt")?.trim();
-  if (sessionToken && sessionToken.length > 5) return sessionToken;
-  const legacyToken = localStorage.getItem("omnistudio_backend_jwt")?.trim();
-  if (legacyToken && legacyToken.length > 5) {
-    try { sessionStorage.setItem("omnistudio_backend_jwt", legacyToken); localStorage.removeItem("omnistudio_backend_jwt"); } catch { /* ignore */ }
-    return legacyToken;
-  }
-  // Check if PIN session is active
-  try {
-    const pinSession = sessionStorage.getItem("omnistudio_pin_session") || localStorage.getItem("omnistudio_pin_session");
-    if (pinSession) {
-      const p = JSON.parse(pinSession);
-      if (p?.authenticated) {
-        return process.env.NEXT_PUBLIC_STUDIO_PIN || process.env.NEXT_PUBLIC_STUDIO_PASSCODE || null;
-      }
-    }
-  } catch {}
-  // Studio Passcode from environment variable only
-  return process.env.NEXT_PUBLIC_STUDIO_PIN || process.env.NEXT_PUBLIC_STUDIO_PASSCODE || process.env.NEXT_PUBLIC_DEFAULT_PIN || null;
+  return localStorage.getItem("omnistudio_backend_jwt")?.trim() || null;
 }
 
 function getAuthHeaders(): Record<string, string> {

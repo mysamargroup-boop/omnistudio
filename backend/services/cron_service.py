@@ -3,7 +3,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from database import get_db_cursor
-from services.publish_service import db_publish_now
+from hub import engine
 
 logger = logging.getLogger("omnistudio.cron")
 
@@ -38,9 +38,10 @@ class CronSchedulerService:
     async def _run_loop(self):
         while self._is_running:
             try:
-                executed = self.run_due_posts()
+                # uploads are slow and blocking: keep them off the event loop
+                executed = await asyncio.to_thread(self.run_due_posts)
                 if executed:
-                    logger.info("Cron worker auto-published %d scheduled post(s)", len(executed))
+                    logger.info("Cron worker processed %d job(s)", len(executed))
             except asyncio.CancelledError:
                 break
             except Exception as e:
@@ -65,54 +66,10 @@ class CronSchedulerService:
 
     def run_due_posts(self) -> List[Dict[str, Any]]:
         self.last_run_timestamp = datetime.now().isoformat()
-        due_post_ids = []
-        now = datetime.now()
-        now_utc = datetime.now(timezone.utc)
-
-        with get_db_cursor() as cur:
-            cur.execute("""
-                SELECT id, title, scheduled_at, platforms 
-                FROM publish_posts 
-                WHERE status = 'scheduled'
-            """)
-            rows = cur.fetchall()
-
-            for row in rows:
-                post_id, title, sched_at, _ = row
-                if not sched_at:
-                    due_post_ids.append(post_id)
-                    continue
-
-                try:
-                    cleaned_sched = str(sched_at).replace("Z", "+00:00")
-                    if "T" in cleaned_sched:
-                        dt = datetime.fromisoformat(cleaned_sched)
-                    else:
-                        dt = datetime.strptime(cleaned_sched, "%Y-%m-%d %H:%M:%S")
-                    
-                    if dt.tzinfo is not None:
-                        if dt <= now_utc:
-                            due_post_ids.append(post_id)
-                    else:
-                        if dt <= now:
-                            due_post_ids.append(post_id)
-                except Exception as parse_err:
-                    logger.warning("Could not parse scheduled_at '%s' for post %s: %s", sched_at, post_id, parse_err)
-                    if str(sched_at) <= now.isoformat():
-                        due_post_ids.append(post_id)
-
-        published_posts = []
-        for pid in due_post_ids:
-            try:
-                pub = db_publish_now(pid)
-                published_posts.append(pub)
-                logger.info("Successfully auto-published scheduled post %s: %s", pid, pub.get("title"))
-            except Exception as ex:
-                logger.error("Failed to auto-publish scheduled post %s: %s", pid, ex)
-
-        self.last_run_executed_count = len(published_posts)
-        self.total_executed_since_start += len(published_posts)
-        return published_posts
+        count = engine.tick()
+        self.last_run_executed_count = count
+        self.total_executed_since_start += count
+        return [{}] * count
 
     async def check_supabase_keepalive(self):
         """Pings Supabase REST API every 48 hours to prevent free-tier 7-day inactivity pausing"""

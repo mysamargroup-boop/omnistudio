@@ -22,11 +22,9 @@ def test_cors_options_preflight():
     response = client.options("/api/health", headers=headers)
     assert response.status_code == 200
 
-def test_auth_verify_pin_endpoint_validation():
-    """Verify PIN verification rejects invalid format without database leaks (or rate-limits)."""
-    response = client.post("/api/auth/verify-pin", json={"pin": ""})
-    # Should either be 400, 401, 422, or 429 (rate-limited by slowapi brute-force guard)
-    assert response.status_code in [400, 401, 422, 429]
+def test_passcode_login_is_gone():
+    response = client.post("/api/auth/verify-pin", json={"pin": "7391"})
+    assert response.status_code == 404
 
 def test_assets_endpoint_returns_json():
     """Verify /api/assets/all is protected or returns valid asset list."""

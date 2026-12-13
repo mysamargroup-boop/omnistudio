@@ -1,22 +1,29 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, Suspense } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { PUBLIC_ROUTES, routePermission } from "@/lib/access";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import PageTransition from "@/components/PageTransition";
-import { ShieldAlert, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-
 import Spinner from "@/components/ui/Spinner";
+import OmniLogo from "@/components/ui/OmniLogo";
 import NavigationProgress from "@/components/ui/NavigationProgress";
 import GlobalJobIndicator from "@/components/ui/GlobalJobIndicator";
-import { Suspense } from "react";
+
+const NoAccess = () => (
+  <div className="py-20 text-center space-y-1">
+    <p className="text-sm font-bold">You don&apos;t have access to this page.</p>
+    <p className="text-xs text-zinc-500">Ask the admin to enable it for your account.</p>
+  </div>
+);
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, loading } = useAuth();
-  const pathname = usePathname();
+  const { user, isAuthenticated, loading, can, signOut } = useAuth();
+  const pathname = usePathname() || "/";
   const router = useRouter();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     if (typeof window !== "undefined") {
@@ -27,13 +34,15 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     return false;
   });
 
-  const isPublicRoute = pathname === "/login" || pathname?.startsWith("/auth/callback");
+  const isPublicRoute = PUBLIC_ROUTES.includes(pathname);
+  const hasStudio = can("studio.*");
+  const sendToHub = isAuthenticated && pathname === "/" && !hasStudio;
 
   useEffect(() => {
-    if (!loading && !isAuthenticated && !isPublicRoute) {
-      router.replace("/login");
-    }
-  }, [loading, isAuthenticated, isPublicRoute, router]);
+    if (loading) return;
+    if (!isAuthenticated && !isPublicRoute) router.replace("/login");
+    else if (sendToHub) router.replace("/social");
+  }, [loading, isAuthenticated, isPublicRoute, sendToHub, router]);
 
   useEffect(() => {
     const handleCollapse = () => setIsSidebarCollapsed(true);
@@ -49,46 +58,41 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // If on public login route, render standalone without sidebar/header
   if (isPublicRoute) {
     return <main className="min-h-screen w-full bg-[var(--bg-primary)]">{children}</main>;
   }
 
-  // If checking authentication state, show polished dark splash loader
-  if (loading) {
+  if (loading || !isAuthenticated || sendToHub) {
     return (
-      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-[#07070a] text-white">
-        <div className="flex flex-col items-center gap-4 animate-in fade-in zoom-in-95 duration-300">
-          <div className="w-14 h-14 rounded-2xl bg-white/[0.04] border border-white/[0.1] flex items-center justify-center shadow-2xl backdrop-blur-md">
-            <Spinner size="md" variant="emerald" />
-          </div>
-          <div className="text-center space-y-1">
-            <p className="text-xs font-mono font-bold tracking-[0.25em] text-zinc-300 uppercase">
-              OmniStudio Workstation
-            </p>
-            <p className="text-[10px] font-mono text-zinc-500">Verifying Security Credentials...</p>
-          </div>
-        </div>
+      <div className="min-h-screen w-full flex items-center justify-center bg-[var(--bg-primary)]">
+        <Spinner size="md" variant="emerald" />
       </div>
     );
   }
 
-  // If not authenticated and attempting to view a protected route, show redirect screen
-  if (!isAuthenticated) {
+  const content = can(routePermission(pathname)) ? children : <NoAccess />;
+
+  // Social-only members get a simple shell without any studio navigation.
+  if (!hasStudio) {
     return (
-      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-[#07070a] text-white">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <ShieldAlert className="w-8 h-8 text-amber-500 animate-bounce" />
-          <p className="text-sm font-heading font-semibold text-zinc-200">Authentication Required</p>
-          <p className="text-xs font-mono text-zinc-500">Redirecting to Studio Passcode Unlock...</p>
-        </div>
+      <div className="min-h-screen w-full bg-[var(--bg-primary)]">
+        <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-zinc-200 dark:border-white/10">
+          <Link href="/social" className="flex items-center gap-2 text-sm font-extrabold">
+            <OmniLogo size={24} /> OmniStudio
+          </Link>
+          <nav className="flex items-center gap-4 text-xs font-bold">
+            <Link href="/social">Social Hub</Link>
+            <Link href="/account">{user?.name}</Link>
+            <button type="button" className="text-rose-500 cursor-pointer" onClick={signOut}>Sign out</button>
+          </nav>
+        </header>
+        <main className="px-4 sm:px-8 py-6">{content}</main>
       </div>
     );
   }
 
   const isStudioRoute = pathname === "/video" || pathname === "/image" || pathname === "/studio" || pathname === "/publish";
 
-  // Authenticated: Render full workspace with navigation
   return (
     <>
       <Suspense fallback={null}>
@@ -115,7 +119,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
             ? "px-3 sm:px-6 py-4 max-w-[1700px] mx-auto"
             : "px-4 sm:px-8 py-4 max-w-7xl mx-auto"
         )}>
-          <PageTransition className={pathname === "/video" ? "h-full flex-1 flex flex-col min-h-0 overflow-hidden" : undefined}>{children}</PageTransition>
+          <PageTransition className={pathname === "/video" ? "h-full flex-1 flex flex-col min-h-0 overflow-hidden" : undefined}>{content}</PageTransition>
         </main>
       </div>
       <GlobalJobIndicator />

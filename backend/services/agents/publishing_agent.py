@@ -14,7 +14,6 @@ class PublishingAgent(BaseAgent):
             from services.publish_service import (
                 db_get_connected_accounts,
                 db_create_post,
-                db_publish_now
             )
             
             # Detect if user prompt asks to publish to specific platforms
@@ -52,7 +51,6 @@ class PublishingAgent(BaseAgent):
                             media_type="video" if context.master_video_path else "image"
                         )
                         if post and "id" in post:
-                            db_publish_now(post["id"])
                             published_targets.append(f"{target.capitalize()} (@{acc.get('account_name', acc.get('username', 'active'))})")
                     except Exception as pe:
                         logger.warning("Error publishing to %s: %s", target, pe)
@@ -63,7 +61,7 @@ class PublishingAgent(BaseAgent):
             if published_targets:
                 context.add_log(
                     self.name,
-                    f"Directly published master video to: {', '.join(published_targets)} via API!"
+                    f"Saved publish drafts for: {', '.join(published_targets)}. Review and publish them in Publish Studio."
                 )
             if unconnected_targets:
                 context.add_log(

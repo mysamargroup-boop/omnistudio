@@ -1,52 +1,166 @@
+"""Public sign-in, registration and email approval, plus the signed-in user's own account."""
 import hmac
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, field_validator
+import html
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+
+from auth import get_current_user_or_token
 from config import settings
+from hub.db import audit, row, run
+from hub.integrations import public_url
+from hub.mailer import send_mail
+from hub.users import (EMAIL_RE, create_session_token, create_user, get_user, get_user_by_email, hash_password,
+                       public_user, sign, unsign, verify_password)
+from limiter import limiter
 
-router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+public_router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+account_router = APIRouter(prefix="/api/accounts", tags=["My Account"])
 
-class PinVerifyRequest(BaseModel):
-    pin: str
+MIN_PASSWORD = 10
+SUBMITTED = "Request submitted. You can sign in after the admin approves your account."
 
-    @field_validator("pin")
-    @classmethod
-    def validate_pin(cls, v: str) -> str:
-        clean = v.strip()
-        if not clean:
-            raise ValueError("PIN cannot be empty")
-        if len(clean) > 32:
-            raise ValueError("PIN is too long")
-        return clean
 
-@router.post("/verify-pin")
-async def verify_pin(req: PinVerifyRequest):
-    """
-    Validate Studio Passcode on the backend server.
-    Uses constant-time comparison to prevent timing side-channel attacks.
-    """
-    expected = (settings.STUDIO_PASSCODE or "").strip()
-    if not expected:
-        # If no passcode is set on server, allow or reject based on security policy
-        raise HTTPException(
-            status_code=500,
-            detail="Studio Passcode is not configured on the backend server"
-        )
-    
-    # Constant-time comparison
-    if hmac.compare_digest(req.pin.encode("utf-8"), expected.encode("utf-8")):
-        from auth import create_studio_jwt
-        try:
-            token = create_studio_jwt()
-        except Exception:
-            token = expected
-        return {
-            "success": True,
-            "access_token": token,
-            "token": token,
-            "message": "Passcode approved"
-        }
-    
-    raise HTTPException(
-        status_code=401,
-        detail="Invalid Studio Passcode. Access denied."
-    )
+class RegisterRequest(BaseModel):
+    email: str = Field(max_length=200)
+    name: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=MIN_PASSWORD, max_length=200)
+    setup_code: str = Field(default="", max_length=200)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+
+
+class PasswordRequest(BaseModel):
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(min_length=MIN_PASSWORD, max_length=200)
+
+
+def set_status(user_id: str, approve: bool, actor: str) -> dict:
+    """Shared by the admin panel and the email link."""
+    status = "active" if approve else "rejected"
+    run("UPDATE users SET status = ?, token_version = token_version + 1, "
+        "approved_at = CASE WHEN ? = 'active' THEN CURRENT_TIMESTAMP ELSE approved_at END WHERE id = ?",
+        (status, status, user_id))
+    audit(actor, f"user.{status}", user_id)
+    user = get_user(user_id)
+    send_mail(user["email"], "Your OmniStudio account",
+              f"Your account was approved. Sign in at {public_url()}/login" if approve
+              else "Your account request was not approved.")
+    return user
+
+
+def _notify_admin(user: dict) -> None:
+    token = sign({"sub": user["id"], "auth_type": "approve"}, timedelta(days=7))
+    send_mail(settings.ADMIN_EMAIL, f"OmniStudio: approval needed for {user['email']}",
+              f"{user['name']} <{user['email']}> asked for an account.\n\n"
+              f"Approve or reject: {public_url()}/api/auth/approve?token={token}\n\n"
+              f"Or open {public_url()}/admin")
+
+
+@public_router.post("/register")
+@limiter.limit("5/minute")
+def register(payload: RegisterRequest, request: Request):
+    email = payload.email.strip().lower()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    existing = get_user_by_email(email)
+    if email == settings.ADMIN_EMAIL.strip().lower():
+        code = settings.ADMIN_SETUP_CODE
+        if not code or not hmac.compare_digest(payload.setup_code.strip().encode(), code.encode()):
+            raise HTTPException(status_code=403, detail="The admin account needs the server setup code.")
+        if existing:
+            raise HTTPException(status_code=409, detail="The admin account already exists. Please sign in.")
+        user = create_user(email, payload.name, payload.password, role="admin", status="active")
+        # Adopt posts created before accounts existed.
+        run("UPDATE publish_posts SET owner_id = ? WHERE owner_id IS NULL", (user["id"],))
+        audit(email, "admin.bootstrap", user["id"])
+        return {"status": "active", "message": "Admin account created.",
+                "access_token": create_session_token(user), "user": public_user(user)}
+    if not existing:
+        user = create_user(email, payload.name, payload.password)
+        audit(email, "user.requested", user["id"])
+        _notify_admin(user)
+    return {"status": "pending", "message": SUBMITTED}
+
+
+@public_router.post("/login")
+@limiter.limit("10/minute")
+def login(payload: LoginRequest, request: Request):
+    email = payload.email.strip().lower()
+    # Per-account lockout: client IPs can be spoofed on directly exposed ports.
+    failures = row("SELECT COUNT(*) AS n FROM audit_events WHERE action = 'login.failed' AND target = ? "
+                   "AND created_at > datetime('now', '-15 minutes')", (email,))["n"]
+    if failures >= 10:
+        raise HTTPException(status_code=429, detail="Too many attempts. Try again in 15 minutes.")
+    user = get_user_by_email(email)
+    if not user or not verify_password(payload.password, user["password_hash"]):
+        audit("anonymous", "login.failed", email)
+        raise HTTPException(status_code=401, detail="Wrong email or password.")
+    if user["status"] != "active":
+        messages = {"pending": "Your account is waiting for admin approval.",
+                    "rejected": "Your account request was not approved.",
+                    "suspended": "Your account is suspended. Contact the admin."}
+        raise HTTPException(status_code=403, detail=messages.get(user["status"], "Account is not active."))
+    return {"access_token": create_session_token(user), "user": public_user(user)}
+
+
+def _page(body: str) -> HTMLResponse:
+    return HTMLResponse(
+        "<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+        f"<title>OmniStudio</title><body style='font-family:system-ui;max-width:420px;margin:60px auto;padding:0 20px'>{body}",
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+def _pending_from(token: str) -> dict | None:
+    claims = unsign(token, "approve")
+    user = get_user(claims["sub"]) if claims else None
+    return user if user and user["status"] == "pending" else None
+
+
+@public_router.get("/approve", response_class=HTMLResponse)
+def approve_page(token: str):
+    # GET only shows buttons: mail scanners open links and must not approve anyone.
+    user = _pending_from(token)
+    if not user:
+        return _page("<h3>This request is already handled or the link expired.</h3>")
+    return _page(
+        f"<h3>Account request</h3><p><b>{html.escape(user['name'])}</b><br>{html.escape(user['email'])}</p>"
+        f"<form method=post><input type=hidden name=token value='{html.escape(token)}'>"
+        "<button name=decision value=approve style='padding:10px 18px'>Approve</button> "
+        "<button name=decision value=reject style='padding:10px 18px'>Reject</button></form>")
+
+
+@public_router.post("/approve", response_class=HTMLResponse)
+def approve_submit(token: str = Form(), decision: str = Form()):
+    user = _pending_from(token)
+    if not user or decision not in ("approve", "reject"):
+        return _page("<h3>This request is already handled or the link expired.</h3>")
+    set_status(user["id"], decision == "approve", "email-link")
+    return _page(f"<h3>{'Approved' if decision == 'approve' else 'Rejected'}: {html.escape(user['email'])}</h3>")
+
+
+def _current(identity: dict) -> dict:
+    if not identity.get("user_id"):
+        raise HTTPException(status_code=400, detail="Sign in with a user account.")
+    return get_user(identity["user_id"])
+
+
+@account_router.get("/me")
+def me(identity: dict = Depends(get_current_user_or_token)):
+    return {"user": public_user(_current(identity))}
+
+
+@account_router.post("/password")
+def change_password(payload: PasswordRequest, identity: dict = Depends(get_current_user_or_token)):
+    user = _current(identity)
+    if not verify_password(payload.current_password, user["password_hash"]):
+        raise HTTPException(status_code=400, detail="Current password is wrong.")
+    run("UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?",
+        (hash_password(payload.new_password), user["id"]))
+    audit(user["email"], "password.changed", user["id"])
+    return {"access_token": create_session_token(get_user(user["id"]))}

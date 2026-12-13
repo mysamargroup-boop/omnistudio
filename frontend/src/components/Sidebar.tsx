@@ -34,6 +34,8 @@ import { api } from "@/lib/api";
 import { useActiveJobs } from "@/lib/generationTracker";
 import Spinner from "@/components/ui/Spinner";
 import OmniLogo from "@/components/ui/OmniLogo";
+import { useAuth } from "@/context/AuthContext";
+import { routePermission } from "@/lib/access";
 
 interface NavItem {
   href: string;
@@ -50,6 +52,7 @@ interface NavGroup {
 export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { can } = useAuth();
   const { isProcessing } = useActiveJobs();
   const [assetCount, setAssetCount] = useState<number | null>(null);
   const [health, setHealth] = useState<any>(null);
@@ -157,6 +160,7 @@ export default function Sidebar() {
         { href: "/studio", label: "Studio (All-in-One)", icon: Sparkles, badge: "PRO" },
         { href: "/pipeline", label: "Auto Pipeline", icon: Cpu, badge: "AI AGENT" },
         { href: "/publish", label: "Publish Studio", icon: Share2, badge: "MULTI-CHANNEL" },
+        { href: "/social", label: "Social Hub", icon: Radio, badge: "AUTOMATE" },
       ],
     },
     {
@@ -192,6 +196,8 @@ export default function Sidebar() {
           badge: "IDENTITY",
         },
         { href: "/settings", label: "BYOK & Settings", icon: Sliders, badge: "KEYS" },
+        { href: "/admin", label: "Admin Panel", icon: ShieldCheck, badge: "USERS" },
+        { href: "/account", label: "My Account", icon: UserCheck },
       ],
     },
   ];
@@ -289,7 +295,10 @@ export default function Sidebar() {
 
         {/* Navigation Groups */}
         <div className="overflow-y-auto flex-1 hide-scrollbar pb-6">
-          {navGroups.map((group) => (
+          {navGroups
+            .map((group) => ({ ...group, items: group.items.filter((item) => can(routePermission(item.href))) }))
+            .filter((group) => group.items.length > 0)
+            .map((group) => (
             <div key={group.label} className="mb-1">
               {!isDesktopCollapsed ? (
                 <span className="text-[9px] font-mono uppercase tracking-[0.15em] text-zinc-400 dark:text-zinc-600 px-3 pt-3 pb-1 block">

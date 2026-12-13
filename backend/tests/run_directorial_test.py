@@ -5,10 +5,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from auth import create_studio_jwt
+from config import settings
 
 async def run_directorial_test():
-    token = create_studio_jwt()
+    token = settings.ADMIN_API_TOKEN
     headers = {'Authorization': f'Bearer {token}'}
     base = 'http://127.0.0.1:8000'
 

@@ -67,7 +67,7 @@ export default function PrivacyPolicyPage() {
               1. Information We Collect and Process
             </h2>
             <p>
-              OmniStudio AI operates primarily in a single-tenant personal environment. When you log in using your private Passcode PIN or authenticated email, a secure cryptographic JWT is generated. We process prompts, image keyframes, audio scripts, and rendering settings solely for the purpose of executing the requested generative workflows.
+              We store your name, email and a hashed password. When you connect a social or cloud account, we store its access tokens encrypted and use them only to list your files (read-only) and to publish the posts you create or automate. Disconnecting an account deletes its tokens; ask the admin to delete your account and its files. We process prompts, image keyframes, audio scripts, and rendering settings solely for the purpose of executing the requested generative workflows.
             </p>
           </section>
 

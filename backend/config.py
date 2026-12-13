@@ -38,7 +38,10 @@ class Settings(BaseSettings):
     
     # Authentication & Security
     ENCRYPTION_KEY: str = ""
-    STUDIO_PASSCODE: str = ""
+    STUDIO_PASSCODE: str = ""  # legacy, no longer grants access
+    ADMIN_EMAIL: str = "mysamargroup@gmail.com"
+    ADMIN_SETUP_CODE: str = ""
+    PUBLIC_URL: str = "https://vid.flairloop.com"
     BACKEND_API_TOKEN: str = ""
     ADMIN_API_TOKEN: str = ""
     JWT_SECRET: str = ""

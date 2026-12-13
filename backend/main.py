@@ -1,5 +1,3 @@
-import hmac
-
 from typing import Optional
 from fastapi import FastAPI, Depends, HTTPException, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,12 +7,11 @@ from path_utils import safe_resolve_output_path
 
 from config import settings
 from services.ffmpeg_service import check_ffmpeg
-from auth import create_studio_jwt, get_current_user_or_token
-from pydantic import BaseModel
-from security_logger import audit_log
+from auth import get_current_user_or_token
 from routers import image, video, voice, pipeline, assets, settings as settings_router, analytics, brand_kit, publish, characters, apify, prompts, metadata, skills
+from routers import admin, auth as auth_router, oauth_public, social
 
-from limiter import limiter, get_real_client_ip
+from limiter import limiter
 from slowapi.errors import RateLimitExceeded
 from slowapi import _rate_limit_exceeded_handler
 
@@ -51,7 +48,7 @@ def custom_openapi():
             "type": "http",
             "scheme": "bearer",
             "bearerFormat": "JWT",
-            "description": "Enter your Studio JWT token (obtained via /api/auth/verify-pin)"
+            "description": "Token returned by /api/auth/login"
         },
         "ApiKeyAuth": {
             "type": "apiKey",
@@ -71,7 +68,9 @@ async def on_startup():
     from database import init_database, load_settings_into_runtime
     from services.cron_service import cron_scheduler
     try:
+        from hub.db import init_hub_db
         init_database()
+        init_hub_db()
         load_settings_into_runtime()
     except Exception as e:
         import logging
@@ -91,7 +90,7 @@ async def on_shutdown():
         pass
 
 # CORS: Origin whitelist + explicit methods + explicit headers (no wildcard)
-SAFE_CORS_METHODS = ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+SAFE_CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 SAFE_CORS_HEADERS = [
     # Browser standard
     "Accept", "Accept-Language", "Content-Language", "Content-Type", "Content-Length",
@@ -110,7 +109,7 @@ SAFE_CORS_HEADERS = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.get_cors_origins(),
-    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1|31\.97\.231\.218|.*\.flairloop\.com|.*\.sslip\.io)(:\d+)?",
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1|31\.97\.231\.218|[a-z0-9-]+\.flairloop\.com)(:\d+)?",
     allow_credentials=True,
     allow_methods=SAFE_CORS_METHODS,
     allow_headers=SAFE_CORS_HEADERS,
@@ -153,6 +152,12 @@ app.include_router(apify.router, dependencies=api_security)
 app.include_router(prompts.router, dependencies=api_security)
 app.include_router(metadata.router, dependencies=api_security)
 app.include_router(skills.router, dependencies=api_security)
+app.include_router(social.router, dependencies=api_security)
+app.include_router(auth_router.account_router, dependencies=api_security)
+app.include_router(admin.router, dependencies=api_security)
+# Public: sign-in, registration and provider callbacks.
+app.include_router(auth_router.public_router)
+app.include_router(oauth_public.router)
 
 try:
     from presentation.api.v2.image_routes import router as image_v2_router
@@ -221,21 +226,6 @@ async def serve_output(media_type: str, filename: str, download: Optional[bool] 
     if download:
         headers["Content-Disposition"] = f'attachment; filename="{Path(filename).name}"'
     return FileResponse(path, headers=headers)
-
-class PinVerificationRequest(BaseModel):
-    pin: str
-
-
-@app.post("/api/auth/verify-pin")
-@app.post("/api/auth/login-passcode")
-@limiter.limit("30/minute")
-async def verify_pin(payload: PinVerificationRequest, request: Request):
-    if not settings.STUDIO_PASSCODE or not settings.JWT_SECRET:
-        raise HTTPException(status_code=503, detail="PIN authentication is not configured")
-    if not hmac.compare_digest(payload.pin.strip(), settings.STUDIO_PASSCODE):
-        audit_log("auth.pin_failed", ip=get_real_client_ip(request))
-        raise HTTPException(status_code=401, detail="Invalid passcode")
-    return {"access_token": create_studio_jwt(), "token_type": "bearer", "expires_in": settings.JWT_EXPIRY_HOURS * 3600}
 
 @app.get("/api/docs", include_in_schema=False)
 async def api_docs_redirect():

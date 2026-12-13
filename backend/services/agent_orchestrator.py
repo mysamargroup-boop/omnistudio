@@ -73,6 +73,7 @@ class SceneData(BaseModel):
     script: str = ""
     description: str = ""
     camera_angle: str = ""
+    camera_direction: str = ""
     motion_type: str = ""
     lighting: str = ""
     duration_seconds: float = 4.0

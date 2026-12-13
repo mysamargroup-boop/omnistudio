@@ -167,24 +167,20 @@ class TestRequestCorrelationAndLogging:
 class TestRateLimiterIntegration:
     """Validate that slowapi rate limits prevent request flooding."""
 
-    def test_pin_verification_rate_limit_enforced(self):
+    def test_login_rate_limit_enforced(self):
         client = TestClient(main.app)
-        original_passcode = settings.STUDIO_PASSCODE
         original_secret = settings.JWT_SECRET
 
         try:
-            settings.STUDIO_PASSCODE = "9999"
             settings.JWT_SECRET = "rate-limit-test-secret"
-
-            # Route limit is 5/minute. Hammering 8 requests in a row should trigger HTTP 429
+            # Route limit is 10/minute: hammering it should trigger HTTP 429
             hit_429 = False
-            for i in range(8):
-                res = client.post("/api/auth/verify-pin", json={"pin": "wrong_pin"})
+            for i in range(14):
+                res = client.post("/api/auth/login", json={"email": "nobody@example.test", "password": "x"})
                 if res.status_code == 429:
                     hit_429 = True
                     break
 
             assert hit_429, "Rate limiter should trigger HTTP 429 after exceeding limit"
         finally:
-            settings.STUDIO_PASSCODE = original_passcode
             settings.JWT_SECRET = original_secret

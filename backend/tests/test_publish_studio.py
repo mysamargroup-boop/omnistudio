@@ -37,29 +37,11 @@ def test_publish_list_platforms(auth_headers):
     for exp in expected:
         assert exp in platform_ids
 
-def test_publish_connect_and_list_accounts(auth_headers):
+def test_publish_connect_by_typed_name_is_refused(auth_headers):
     client = TestClient(app)
-    # Connect an Instagram account
-    conn_res = client.post("/api/publish/accounts/connect", headers=auth_headers, json={
-        "platform": "instagram",
-        "account_name": "Samar Creative Studio",
-        "username": "@samar_studio"
-    })
-    assert conn_res.status_code == 200
-    account = conn_res.json()["account"]
-    assert account["platform"] == "instagram"
-    assert account["username"] == "@samar_studio"
-    acc_id = account["id"]
-
-    # List accounts
-    list_res = client.get("/api/publish/accounts", headers=auth_headers)
-    assert list_res.status_code == 200
-    accounts = list_res.json()["accounts"]
-    assert any(a["id"] == acc_id for a in accounts)
-
-    # Disconnect
-    del_res = client.delete(f"/api/publish/accounts/{acc_id}", headers=auth_headers)
-    assert del_res.status_code == 200
+    res = client.post("/api/publish/accounts/connect", headers=auth_headers, json={
+        "platform": "instagram", "account_name": "Anyone"})
+    assert res.status_code == 400
 
 def test_publish_ai_optimize(auth_headers):
     client = TestClient(app)
@@ -173,8 +155,8 @@ def test_publish_create_post_workflow_and_recycle(auth_headers):
     pub_res = client.post(f"/api/publish/posts/{post_id}/publish-now", headers=auth_headers)
     assert pub_res.status_code == 200
     updated = pub_res.json()["post"]
-    assert updated["status"] == "published"
-    assert updated["status_by_platform"]["instagram"] == "published"
+    # nothing is connected in the test, so it must never claim to be published
+    assert updated["status"] != "published"
 
     # 3. Auto Recycle
     rec_res = client.post(f"/api/publish/posts/{post_id}/recycle", headers=auth_headers)

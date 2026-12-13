@@ -137,7 +137,7 @@ export default function SettingsPage() {
   const [prefsSaved, setPrefsSaved] = useState(false);
 
   // 4-Digit Passcode Protection for API Keys Tab
-  const [isApiUnlocked, setIsApiUnlocked] = useState(false);
+  const [isApiUnlocked, setIsApiUnlocked] = useState(true); // page is admin-only, enforced by the backend
   const [showPinModal, setShowPinModal] = useState(false);
   const [pinDigits, setPinDigits] = useState(["", "", "", ""]);
   const [pinError, setPinError] = useState(false);
@@ -183,7 +183,7 @@ export default function SettingsPage() {
     // 4th digit entered: instant unlock check
     if (index === 3 && char) {
       const fullPin = `${next[0]}${next[1]}${next[2]}${char}`;
-      const envPin = (process.env.NEXT_PUBLIC_STUDIO_PIN || process.env.NEXT_PUBLIC_STUDIO_PASSCODE || "").trim();
+      const envPin = "";
       const savedPin = (typeof window !== "undefined" ? localStorage.getItem("omnistudio_api_pin") || "" : "").trim();
       const expectedPin = savedPin || envPin;
       if (expectedPin && fullPin === expectedPin) {

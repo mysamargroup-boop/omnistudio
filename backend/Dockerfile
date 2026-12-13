@@ -1,5 +1,10 @@
 # Multi-Stage Production Dockerfile for OmniStudio AI Backend
+# Official Higgsfield CLI (its installer verifies the release checksum). Admin-only at runtime.
+FROM node:22-bookworm-slim AS higgsfield
+RUN npm install -g @higgsfield/cli@1.2.2
+
 FROM python:3.12-slim-bookworm
+COPY --from=higgsfield /usr/local/lib/node_modules/@higgsfield/cli/vendor/hf /usr/local/bin/higgsfield
 
 # Install hardware acceleration and FFmpeg dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \

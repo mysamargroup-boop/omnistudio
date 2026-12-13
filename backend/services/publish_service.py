@@ -848,46 +848,18 @@ async def run_creator_mode(
 # Database Operations: Posts, Accounts, Templates, Analytics, Workspaces
 # -----------------------------------------------------------------------------
 def db_get_connected_accounts() -> List[Dict[str, Any]]:
-    """Returns connected social platform accounts with mock baseline if none connected."""
+    """Real OAuth connections of the signed-in workspace users (no tokens)."""
     with get_db_cursor() as cur:
-        cur.execute("SELECT id, platform, platform_account_id, account_name, username, avatar_url, status, connected_at, metadata FROM social_accounts ORDER BY connected_at DESC")
-        rows = cur.fetchall()
-        accounts = []
-        for r in rows:
-            accounts.append({
-                "id": r[0],
-                "platform": r[1],
-                "platform_account_id": r[2],
-                "account_name": r[3],
-                "username": r[4],
-                "avatar_url": r[5],
-                "status": r[6],
-                "connected_at": r[7],
-                "metadata": json.loads(r[8]) if r[8] else {}
-            })
-        return accounts
-
-def db_connect_account(platform: str, account_name: str, username: str = "") -> Dict[str, Any]:
-    """Connects or updates a social platform account."""
-    acc_id = f"acc_{uuid.uuid4().hex[:10]}"
-    avatar = f"https://api.dicebear.com/7.x/identicon/svg?seed={username or account_name}"
-    with get_db_cursor() as cur:
-        cur.execute("""
-            INSERT OR REPLACE INTO social_accounts (id, platform, platform_account_id, account_name, username, avatar_url, status, metadata)
-            VALUES (?, ?, ?, ?, ?, ?, 'connected', '{}')
-        """, (acc_id, platform, f"id_{uuid.uuid4().hex[:8]}", account_name, username or f"@{account_name.lower().replace(' ', '')}", avatar))
-    return {
-        "id": acc_id,
-        "platform": platform,
-        "account_name": account_name,
-        "username": username,
-        "avatar_url": avatar,
-        "status": "connected"
-    }
+        cur.execute("SELECT id, platform, external_id, name, status, created_at FROM connections "
+                    "WHERE kind = 'social' AND owner_id IN (SELECT id FROM users WHERE role = 'admin') "
+                    "ORDER BY created_at DESC")
+        return [{"id": r[0], "platform": r[1], "platform_account_id": r[2], "account_name": r[3],
+                 "username": r[3], "avatar_url": "", "status": r[4], "connected_at": r[5], "metadata": {}}
+                for r in cur.fetchall()]
 
 def db_disconnect_account(account_id: str) -> bool:
     with get_db_cursor() as cur:
-        cur.execute("DELETE FROM social_accounts WHERE id = ?", (account_id,))
+        cur.execute("DELETE FROM connections WHERE id = ?", (account_id,))
         return cur.rowcount > 0
 
 def db_create_post(
@@ -913,7 +885,11 @@ def db_create_post(
     status_by_platform = {p: status for p in platforms}
     status_by_platform_json = json.dumps(status_by_platform)
     
-    published_at = now_iso if status == "published" else None
+    publish_requested = status == "published"
+    if publish_requested:
+        status = "draft"
+        status_by_platform_json = json.dumps({p: status for p in platforms})
+    published_at = None
     if not approval_status:
         approval_status = "pending" if status == "pending_review" else ("draft" if status == "draft" else "approved")
 
@@ -929,11 +905,8 @@ def db_create_post(
             status, scheduled_at, published_at, status_by_platform_json, ai_adaptation_json, approval_status, workspace_id
         ))
 
-    # If published, generate initial mock analytics
-    if status == "published":
-        db_record_initial_analytics(post_id, platforms)
-
-    return db_get_post(post_id)
+    if publish_requested:
+        return db_publish_now(post_id)
 
     return db_get_post(post_id)
 
@@ -1022,23 +995,12 @@ def db_list_posts(
         return posts
 
 def db_publish_now(post_id: str) -> Dict[str, Any]:
-    post = db_get_post(post_id)
-    if not post:
+    """Publishes through the real connected accounts; the result carries true status."""
+    from hub import engine
+
+    if not db_get_post(post_id):
         raise ValueError("Post not found")
-    
-    now_iso = datetime.now().isoformat()
-    platforms = post["platforms"]
-    status_by_plat = {p: "published" for p in platforms}
-    post_ids_by_plat = {p: f"pub_{p[:3]}_{uuid.uuid4().hex[:6]}" for p in platforms}
-
-    with get_db_cursor() as cur:
-        cur.execute("""
-            UPDATE publish_posts
-            SET status = 'published', published_at = ?, status_by_platform = ?, platform_post_ids = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
-        """, (now_iso, json.dumps(status_by_plat), json.dumps(post_ids_by_plat), post_id))
-
-    db_record_initial_analytics(post_id, platforms)
+    engine.publish_post(post_id)
     return db_get_post(post_id)
 
 def db_approve_post(post_id: str, approved: bool = True) -> Dict[str, Any]:
