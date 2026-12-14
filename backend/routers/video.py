@@ -241,7 +241,7 @@ def get_resolution(res: str, aspect: str) -> tuple:
 
 @router.get("/models")
 @limiter.limit("60/minute")
-async def list_video_models(request: Request):
+def list_video_models(request: Request):
     """Returns dynamic list of video models with active status based on configured API keys."""
     import os
     try:
@@ -1010,7 +1010,7 @@ async def upload_and_generate(
 
 @router.get("/motions")
 @limiter.limit("60/minute")
-async def list_motion_types(request: Request):
+def list_motion_types(request: Request):
     try:
         from database import load_settings_into_runtime
         load_settings_into_runtime()

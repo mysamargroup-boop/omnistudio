@@ -11,13 +11,15 @@ from hub import oauth
 from hub.db import audit
 from hub.integrations import public_url
 from hub.users import get_user, unsign
+from routers.auth import google_sign_in
 
 router = APIRouter(prefix="/api/oauth", tags=["OAuth"])
 logger = logging.getLogger("omnistudio.oauth")
 
 
-def _close_popup(ok: bool, message: str) -> HTMLResponse:
-    payload = json.dumps({"source": "omnistudio-oauth", "ok": ok, "message": message}).replace("<", "\\u003c")
+def _close_popup(ok: bool, message: str, token: str | None = None) -> HTMLResponse:
+    payload = json.dumps({"source": "omnistudio-oauth", "ok": ok, "message": message,
+                          "token": token}).replace("<", "\\u003c")
     return HTMLResponse(
         "<!DOCTYPE html><meta charset=utf-8><title>OmniStudio</title>"
         f"<body style='font-family:system-ui;text-align:center;margin-top:80px'><p>{html.escape(message)}</p>"
@@ -35,6 +37,11 @@ def callback(app: str, request: Request, state: str = "", code: str = "", error:
         if request.cookies.get(f"oauth_{state[:16]}") != state:
             return _close_popup(False, "Please click Connect again from the OmniStudio window.")
         record = oauth.consume_state(state)
+        if record["platform"] == "login":
+            if app != "google":
+                return _close_popup(False, "This sign-in request is not valid.")
+            message, token = google_sign_in(oauth.google_profile(code))
+            return _close_popup(True, message, token)
         user = get_user(record["user_id"])
         if not user or user["status"] != "active" or oauth.TARGETS[record["platform"]][0] != app:
             return _close_popup(False, "This connection request is not valid.")

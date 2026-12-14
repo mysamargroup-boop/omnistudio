@@ -4,20 +4,55 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { ApiError, request, setToken } from "@/lib/session";
 import OmniLogo from "@/components/ui/OmniLogo";
 import { Button, Notice, Tabs, inputClass, useAction } from "@/components/hub/ui";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { isAuthenticated, loading, login, register, can } = useAuth();
+  const { isAuthenticated, loading, login, register, refresh, can } = useAuth();
   const [mode, setMode] = useState<"signin" | "register">("signin");
-  const [form, setForm] = useState({ name: "", email: "", password: "", setup_code: "" });
-  const [showSetup, setShowSetup] = useState(false);
+  const [form, setForm] = useState({ name: "", email: "", password: "", code: "" });
+  const [needsCode, setNeedsCode] = useState(false);
+  const [google, setGoogle] = useState(false);
   const { message, setMessage, busy, run } = useAction();
 
   useEffect(() => {
     if (!loading && isAuthenticated) router.replace(can("studio.*") ? "/" : "/social");
   }, [loading, isAuthenticated, can, router]);
+
+  useEffect(() => {
+    request<{ google: boolean }>("/api/auth/options").then((o) => setGoogle(o.google)).catch(() => {});
+  }, []);
+
+  // Google's popup reports back through our own callback page.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.data?.source !== "omnistudio-oauth") return;
+      if (event.data.token) {
+        setToken(event.data.token);
+        refresh();
+      } else {
+        setMessage({ text: event.data.message, error: !event.data.ok });
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [refresh, setMessage]);
+
+  const googleSignIn = () => {
+    const popup = window.open("about:blank", "omnistudio-google", "width=500,height=650");
+    run(async () => {
+      try {
+        const data = await request<{ url: string }>("/api/auth/google/start", "POST");
+        if (!popup) throw new Error("Please allow popups for this site and try again.");
+        popup.location.href = data.url;
+      } catch (err) {
+        popup?.close();
+        throw err;
+      }
+    });
+  };
 
   const field = (key: keyof typeof form) => ({
     value: form[key],
@@ -27,8 +62,16 @@ export default function LoginPage() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     run(async () => {
-      if (mode === "signin") await login(form.email, form.password);
-      else setMessage({ text: await register(form) });
+      if (mode === "register") {
+        setMessage({ text: await register({ name: form.name, email: form.email, password: form.password, setup_code: "" }) });
+        return;
+      }
+      try {
+        await login(form.email, form.password, form.code);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 428) setNeedsCode(true);
+        throw err;
+      }
     });
   };
 
@@ -45,6 +88,9 @@ export default function LoginPage() {
           active={mode}
           onChange={(m) => { setMode(m); setMessage(null); }}
         />
+        {google && (
+          <Button className="w-full py-2.5" disabled={busy} onClick={googleSignIn}>Continue with Google</Button>
+        )}
         <form onSubmit={submit} className="space-y-3">
           {mode === "register" && (
             <input className={inputClass} placeholder="Your name" required autoComplete="name" {...field("name")} />
@@ -59,14 +105,8 @@ export default function LoginPage() {
             autoComplete={mode === "register" ? "new-password" : "current-password"}
             {...field("password")}
           />
-          {mode === "register" && (
-            showSetup ? (
-              <input className={inputClass} type="password" placeholder="Server setup code (admin only)" {...field("setup_code")} />
-            ) : (
-              <button type="button" className="text-[11px] text-zinc-500 underline cursor-pointer" onClick={() => setShowSetup(true)}>
-                I am the admin and have a setup code
-              </button>
-            )
+          {mode === "signin" && needsCode && (
+            <input className={inputClass} placeholder="Activation code from your email" autoComplete="one-time-code" required {...field("code")} />
           )}
           <Button type="submit" variant="primary" className="w-full py-2.5" disabled={busy}>
             {busy ? "Please wait..." : mode === "signin" ? "Sign in" : "Request account"}

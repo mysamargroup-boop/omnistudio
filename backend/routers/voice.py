@@ -102,7 +102,7 @@ class TranslateTextRequest(BaseModel):
 
 @router.get("/models")
 @limiter.limit("60/minute")
-async def list_voice_models(request: Request):
+def list_voice_models(request: Request):
     try:
         from database import load_settings_into_runtime
         load_settings_into_runtime()
@@ -387,12 +387,12 @@ async def translate_and_dub_endpoint(req: TranslateRequest, request: Request):
 # Get supported languages for translate
 @router.get("/languages")
 @limiter.limit("60/minute")
-async def list_languages(request: Request):
+def list_languages(request: Request):
     return {"languages": get_supported_languages()}
 
 @router.get("/voices")
 @limiter.limit("60/minute")
-async def list_voices(request: Request):
+def list_voices(request: Request):
     return {
         "elevenlabs": get_elevenlabs_voices(),
         "edge": get_edge_voices(),

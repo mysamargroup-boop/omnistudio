@@ -58,7 +58,7 @@ class TestDbRequest(BaseModel):
 
 @router.get("/status")
 @limiter.limit("60/minute")
-async def get_status(request: Request):
+def get_status(request: Request):
     ffmpeg_info = check_ffmpeg()
     db_info = test_db_connection()
     r2_info = test_r2_connection()
@@ -72,7 +72,7 @@ async def get_status(request: Request):
 
 @router.post("/keys", dependencies=[Depends(require_admin_token)])
 @limiter.limit("10/hour")
-async def update_keys(req: KeysUpdateRequest, request: Request):
+def update_keys(req: KeysUpdateRequest, request: Request):
     from database import db_save_setting, load_settings_into_runtime, init_database
     keys = {k: v.strip() for k, v in req.model_dump().items() if v is not None}
     result = save_api_keys(keys)
@@ -84,6 +84,8 @@ async def update_keys(req: KeysUpdateRequest, request: Request):
         except Exception:
             pass
     load_settings_into_runtime()
+    from hub.runtime import touch_settings
+    touch_settings()
     # If database url updated, try re-initializing
     if "DATABASE_URL" in keys:
         try:
@@ -94,7 +96,7 @@ async def update_keys(req: KeysUpdateRequest, request: Request):
 
 @router.get("/keys")
 @limiter.limit("60/minute")
-async def get_keys(request: Request):
+def get_keys(request: Request):
     from database import load_settings_into_runtime, db_get_all_settings, is_supabase
     import os
     load_settings_into_runtime()
@@ -154,7 +156,7 @@ async def get_keys(request: Request):
 
 @router.get("/system-metrics")
 @limiter.limit("60/minute")
-async def get_system_metrics(request: Request):
+def get_system_metrics(request: Request):
     import os
     import shutil
     import subprocess
@@ -286,17 +288,17 @@ async def get_system_metrics(request: Request):
 
 @router.post("/test-db", dependencies=[Depends(require_admin_token)])
 @limiter.limit("10/minute")
-async def test_database(req: TestDbRequest, request: Request):
+def test_database(req: TestDbRequest, request: Request):
     return test_db_connection(req.database_url)
 
 @router.post("/test-r2", dependencies=[Depends(require_admin_token)])
 @limiter.limit("10/minute")
-async def test_storage(request: Request):
+def test_storage(request: Request):
     return test_r2_connection()
 
 @router.get("/ping")
 @limiter.limit("120/minute")
-async def ping_health(request: Request):
+def ping_health(request: Request):
     import time
     return {
         "status": "online",
@@ -307,7 +309,7 @@ async def ping_health(request: Request):
 
 @router.post("/cache-clear", dependencies=[Depends(require_admin_token)])
 @limiter.limit("10/minute")
-async def clear_system_cache(request: Request):
+def clear_system_cache(request: Request):
     import os
     import shutil
     from pathlib import Path
@@ -376,7 +378,7 @@ async def restore_backup_endpoint(req: RestoreBackupRequest, request: Request):
 
 @router.get("/cron/status")
 @limiter.limit("30/minute")
-async def cron_status_endpoint(request: Request):
+def cron_status_endpoint(request: Request):
     """Return background cron status, Supabase keep-alive timestamp, and next scheduled tasks"""
     from services.cron_service import cron_scheduler
     return {"success": True, "scheduler": cron_scheduler.get_status()}

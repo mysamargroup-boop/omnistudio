@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = ""
     SUPABASE_URL: str = ""
     SUPABASE_ANON_KEY: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""  # server only; needed once row level security is on
     
     # Cloud Object Storage (Cloudflare R2 or S3)
     R2_ACCOUNT_ID: str = ""

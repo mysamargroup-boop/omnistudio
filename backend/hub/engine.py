@@ -34,8 +34,8 @@ def resolve_media(reference: str, owner_id: str) -> Path:
 
 
 def create_post(owner_id: str, title: str, text: str, media_id: str | None, target_ids: list[str],
-                scheduled_at: str | None, options: dict | None = None) -> str:
-    if not target_ids:
+                scheduled_at: str | None, options: dict | None = None, status: str = "scheduled") -> str:
+    if not target_ids and status != "draft":
         raise publishers.PublishError("Select at least one account.")
     platforms = []
     for target in target_ids:
@@ -50,9 +50,9 @@ def create_post(owner_id: str, title: str, text: str, media_id: str | None, targ
     kind = "video" if record and record["mime"].startswith("video") else "image" if record else "text"
     run("INSERT INTO publish_posts (id, title, content, media_urls, media_type, platforms, status, scheduled_at, "
         "status_by_platform, platform_post_ids, approval_status, workspace_id, owner_id, target_ids, options) "
-        "VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, '{}', '{}', 'approved', 'hub', ?, ?, ?)",
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', 'approved', 'hub', ?, ?, ?)",
         (post_id, title or text[:60] or "Post", text, json.dumps([media_id] if media_id else []), kind,
-         json.dumps(platforms), scheduled_at or datetime.now().astimezone().isoformat(), owner_id,
+         json.dumps(platforms), status, scheduled_at or datetime.now().astimezone().isoformat(), owner_id,
          json.dumps(target_ids), json.dumps(options or {})))
     return post_id
 
@@ -83,6 +83,7 @@ def publish_post(post_id: str) -> None:
     results: dict = json.loads(post["status_by_platform"] or "{}")
     ids: dict = json.loads(post["platform_post_ids"] or "{}")
     errors: list[str] = []
+    warnings: list[str] = []
     try:
         references = json.loads(post["media_urls"] or "[]")
         file = resolve_media(references[0], post["owner_id"]) if references else None
@@ -99,10 +100,12 @@ def publish_post(post_id: str) -> None:
                 results[key] = "failed"
                 continue
             try:
+                options = json.loads(post["options"] or "{}")
                 ids[key] = publishers.publish(
                     conn, post["title"], post["content"] or "", file,
-                    bool(file) and file.suffix.lower() in VIDEO_SUFFIXES, json.loads(post["options"] or "{}"))
+                    bool(file) and file.suffix.lower() in VIDEO_SUFFIXES, options)
                 results[key] = "published"
+                warnings += options.get("_warnings", [])
             except Exception as exc:
                 logger.warning("Publish failed post=%s platform=%s: %s", post_id, conn["platform"], exc)
                 results[key] = "failed"
@@ -113,7 +116,7 @@ def publish_post(post_id: str) -> None:
     run("UPDATE publish_posts SET status = ?, status_by_platform = ?, platform_post_ids = ?, error = ?, "
         "published_at = CASE WHEN ? IN ('published', 'partial') THEN ? ELSE published_at END, "
         "updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-        (status, json.dumps(results), json.dumps(ids), "\n".join(errors) or None, status,
+        (status, json.dumps(results), json.dumps(ids), "\n".join(errors + warnings) or None, status,
          datetime.now().isoformat(), post_id))
 
 

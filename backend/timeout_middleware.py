@@ -42,6 +42,9 @@ LONG_TIMEOUT_ROUTES = (
     "/api/metadata/clean",
     "/api/assets/all",
     "/api/social",
+    "/api/ai",
+    "/api/insights",
+    "/api/admin/backups",
 )
 
 UPLOAD_TIMEOUT_ROUTES = (

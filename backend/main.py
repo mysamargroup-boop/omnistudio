@@ -9,7 +9,10 @@ from config import settings
 from services.ffmpeg_service import check_ffmpeg
 from auth import get_current_user_or_token
 from routers import image, video, voice, pipeline, assets, settings as settings_router, analytics, brand_kit, publish, characters, apify, prompts, metadata, skills
-from routers import admin, auth as auth_router, oauth_public, social
+from routers import admin, admin_server, auth as auth_router, oauth_public, social, tools
+import asyncio
+from hub import runtime
+from fastapi.middleware.gzip import GZipMiddleware
 
 from limiter import limiter
 from slowapi.errors import RateLimitExceeded
@@ -116,8 +119,18 @@ app.add_middleware(
     expose_headers=["Content-Disposition", "Content-Length", "X-Request-ID", "X-Correlation-ID", "X-RateLimit-Remaining"],
     max_age=3600,  # Cache preflight responses 1 hour (reduces OPTIONS requests)
 )
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(RequestIDMiddleware)
 app.add_middleware(SlowlorisTimeoutMiddleware)
+
+
+@app.middleware("http")
+async def reload_saved_keys(request: Request, call_next):
+    # a key saved on one worker must reach the other three
+    if runtime.settings_changed():
+        await asyncio.to_thread(runtime.refresh_settings)
+    return await call_next(request)
+
 
 # Output files are protected too. StaticFiles would bypass FastAPI dependencies.
 outputs_path = Path(__file__).parent / "outputs"
@@ -126,7 +139,7 @@ outputs_path.mkdir(parents=True, exist_ok=True)
 # Public latency & health benchmark routes (no auth required for live ping)
 @app.get("/api/settings/ping")
 @app.get("/api/ping")
-async def ping_benchmark():
+def ping_benchmark():
     import time
     return {
         "status": "online",
@@ -155,6 +168,10 @@ app.include_router(skills.router, dependencies=api_security)
 app.include_router(social.router, dependencies=api_security)
 app.include_router(auth_router.account_router, dependencies=api_security)
 app.include_router(admin.router, dependencies=api_security)
+app.include_router(admin_server.router, dependencies=api_security)
+app.include_router(tools.ai_router, dependencies=api_security)
+app.include_router(tools.insights_router, dependencies=api_security)
+app.include_router(tools.editor_router, dependencies=api_security)
 # Public: sign-in, registration and provider callbacks.
 app.include_router(auth_router.public_router)
 app.include_router(oauth_public.router)
@@ -168,7 +185,7 @@ except Exception as e:
 
 
 @app.get("/outputs/trash/{media_type}/{filename:path}", dependencies=api_security)
-async def serve_trash_output(media_type: str, filename: str, download: Optional[bool] = Query(False)):
+def serve_trash_output(media_type: str, filename: str, download: Optional[bool] = Query(False)):
     path = safe_resolve_output_path(filename, f"trash/{media_type}", must_exist=True)
     headers = {"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "Accept-Ranges": "bytes"}
     if download:
@@ -228,22 +245,22 @@ async def serve_output(media_type: str, filename: str, download: Optional[bool] 
     return FileResponse(path, headers=headers)
 
 @app.get("/api/docs", include_in_schema=False)
-async def api_docs_redirect():
+def api_docs_redirect():
     from fastapi.responses import RedirectResponse
     return RedirectResponse(url="/docs")
 
 @app.get("/api/redoc", include_in_schema=False)
-async def api_redoc_redirect():
+def api_redoc_redirect():
     from fastapi.responses import RedirectResponse
     return RedirectResponse(url="/redoc")
 
 @app.get("/api/openapi.json", include_in_schema=False)
-async def api_openapi_proxy():
+def api_openapi_proxy():
     return app.openapi()
 
 @app.get("/api/health")
 @app.get("/health")
-async def health_check():
+def health_check():
     ffmpeg = check_ffmpeg()
     return {
         "status": "healthy",

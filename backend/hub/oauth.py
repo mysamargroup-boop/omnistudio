@@ -16,10 +16,11 @@ _MS = "https://login.microsoftonline.com/common/oauth2/v2.0"
 
 # target the user clicks -> (developer app, authorize URL, scopes)
 TARGETS = {
+    "login": ("google", _GOOGLE, "openid email profile"),
     "youtube": ("google", _GOOGLE, "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"),
     "gdrive": ("google", _GOOGLE, "openid email https://www.googleapis.com/auth/drive.readonly"),
     "facebook": ("meta", _FB_DIALOG, "pages_show_list,pages_read_engagement,pages_manage_posts,business_management"),
-    "instagram": ("meta", _FB_DIALOG, "pages_show_list,pages_read_engagement,business_management,instagram_basic,instagram_content_publish"),
+    "instagram": ("meta", _FB_DIALOG, "pages_show_list,pages_read_engagement,business_management,instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights"),
     "linkedin": ("linkedin", "https://www.linkedin.com/oauth/v2/authorization", "openid profile w_member_social"),
     "onedrive": ("microsoft", f"{_MS}/authorize", "offline_access User.Read Files.Read"),
 }
@@ -35,7 +36,7 @@ class ConnectError(Exception):
 
 
 def availability() -> dict[str, bool]:
-    return {target: is_configured(app) for target, (app, _, _) in TARGETS.items()}
+    return {target: is_configured(app) for target, (app, _, _) in TARGETS.items() if target != "login"}
 
 
 def start(user_id: str, target: str) -> tuple[str, str]:
@@ -48,7 +49,9 @@ def start(user_id: str, target: str) -> tuple[str, str]:
         (state, user_id, target, time.time() + 600))
     params = {"client_id": get_config(app)["client_id"], "redirect_uri": redirect_uri(app),
               "response_type": "code", "scope": scope, "state": state}
-    if app == "google":
+    if target == "login":
+        params.update(prompt="select_account")
+    elif app == "google":
         params.update(access_type="offline", prompt="consent select_account", include_granted_scopes="false")
     if app == "microsoft":
         params.update(prompt="select_account")
@@ -86,6 +89,13 @@ def _exchange(app: str, code: str) -> dict:
                 "grant_type": "fb_exchange_token", "client_id": config["client_id"],
                 "client_secret": config["client_secret"], "fb_exchange_token": short["access_token"]}))
         return _check(client.post(TOKEN_URLS[app], data={**form, "grant_type": "authorization_code"}))
+
+
+def google_profile(code: str) -> dict:
+    token = _exchange("google", code)
+    with httpx.Client(timeout=30) as client:
+        return _check(client.get("https://openidconnect.googleapis.com/v1/userinfo",
+                                 headers={"Authorization": f"Bearer {token['access_token']}"}))
 
 
 def complete(record: dict, code: str) -> int:

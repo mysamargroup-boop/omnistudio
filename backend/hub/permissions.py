@@ -4,6 +4,8 @@ GRANTABLE: dict[str, str] = {
     "social.publish": "Social Hub: create, schedule and automate posts",
     "social.connect": "Connect social media accounts",
     "cloud.connect": "Connect Google Drive / OneDrive / S3",
+    "tools.editor": "Video Editor (trim, resize, text, music; no AI generation)",
+    "social.analytics": "Instagram analysis",
     "studio.image": "Image and Character Studio (spends AI credits)",
     "studio.video": "Video Studio (spends AI credits)",
     "studio.voice": "Voice Studio (spends AI credits)",
@@ -19,7 +21,7 @@ GRANTABLE: dict[str, str] = {
 
 ROLES: dict[str, list[str]] = {
     "admin": ["*"],
-    "member": ["social.publish", "social.connect", "cloud.connect"],
+    "member": ["social.publish", "social.connect", "cloud.connect", "tools.editor", "social.analytics"],
     "creator": [p for p in GRANTABLE if p != "studio.analytics"],
 }
 
@@ -30,6 +32,9 @@ ANY_STUDIO = "studio.*"
 _PREFIXES: list[tuple[str, str]] = [
     ("/api/accounts", ANY_USER),
     ("/api/social", "social.publish"),
+    ("/api/editor", "tools.editor"),
+    ("/api/insights", "social.analytics"),
+    ("/api/ai", ANY_USER),
     ("/api/image", "studio.image"),
     ("/api/v2/image", "studio.image"),
     ("/api/characters", "studio.image"),

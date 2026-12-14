@@ -505,7 +505,7 @@ async def get_all_assets(
 
 
 @router.get("/count")
-async def get_asset_count():
+def get_asset_count():
     """Ultra-fast asset count for sidebar telemetry without reading metadata or sorting."""
     total = 0
     for path_dir in DIR_MAP.values():
@@ -521,7 +521,7 @@ async def get_asset_count():
 
 
 @router.get("/prompt/{filename}")
-async def get_asset_prompt(filename: str):
+def get_asset_prompt(filename: str):
     """Retrieve the generation prompt for an asset if it was generated on this platform"""
     clean_fn = sanitize_filename(filename)
     prompt_map = get_assets_prompt_map()
@@ -554,7 +554,7 @@ async def get_final():
     return {"files": scan_directory(settings.FINAL_PATH, "final", False, prompt_map)}
 
 @router.get("/trash")
-async def get_trash_assets():
+def get_trash_assets():
     trash_images = scan_directory(settings.TRASH_PATH / "images", "images", is_trash=True)
     trash_videos = scan_directory(settings.TRASH_PATH / "videos", "videos", is_trash=True)
     trash_audio = scan_directory(settings.TRASH_PATH / "audio", "audio", is_trash=True)
@@ -573,7 +573,7 @@ async def get_trash_assets():
 
 @router.post("/trash")
 @limiter.limit("30/minute")
-async def move_to_trash(req: BulkActionRequest, request: Request):
+def move_to_trash(req: BulkActionRequest, request: Request):
     """Move one or more assets to Trash (soft delete)"""
     trashed = []
     failed = []
@@ -594,7 +594,7 @@ async def move_to_trash(req: BulkActionRequest, request: Request):
 
 @router.post("/restore")
 @limiter.limit("30/minute")
-async def restore_from_trash(req: BulkActionRequest, request: Request):
+def restore_from_trash(req: BulkActionRequest, request: Request):
     """Restore one or more assets from Trash back to active vault"""
     restored = []
     failed = []
@@ -686,7 +686,7 @@ async def delete_asset(
 
 @router.post("/rename")
 @limiter.limit("30/minute")
-async def rename_asset(req: RenameAssetRequest, request: Request):
+def rename_asset(req: RenameAssetRequest, request: Request):
     """Rename an asset on local storage, SQLite, and cloud records"""
     dir_path = DIR_MAP.get(req.media_type)
     trash_dir = TRASH_DIR_MAP.get(req.media_type)
@@ -736,13 +736,13 @@ async def rename_asset(req: RenameAssetRequest, request: Request):
 # ─── Favorites Endpoints ───
 
 @router.get("/favorites")
-async def get_favorites():
+def get_favorites():
     """Retrieve all favorited asset filenames"""
     favs = db_get_favorites()
     return {"success": True, "favorites": favs}
 
 @router.post("/favorite")
-async def toggle_favorite(req: FavoriteRequest):
+def toggle_favorite(req: FavoriteRequest):
     """Toggle or set favorite status for an asset"""
     new_status = db_toggle_favorite(req.filename, req.is_favorite)
     return {"success": True, "filename": req.filename, "is_favorite": new_status}
@@ -750,13 +750,13 @@ async def toggle_favorite(req: FavoriteRequest):
 # ─── Collections Endpoints ───
 
 @router.get("/collections")
-async def get_collections():
+def get_collections():
     """List all asset collections with item counts"""
     cols = db_get_collections()
     return {"success": True, "collections": cols}
 
 @router.post("/collections")
-async def create_collection(req: CreateCollectionRequest):
+def create_collection(req: CreateCollectionRequest):
     """Create a new collection"""
     if not req.name.strip():
         raise HTTPException(status_code=400, detail="Collection name cannot be empty")
@@ -764,19 +764,19 @@ async def create_collection(req: CreateCollectionRequest):
     return {"success": True, "collection": col}
 
 @router.delete("/collections/{collection_id}")
-async def delete_collection(collection_id: str):
+def delete_collection(collection_id: str):
     """Delete a collection"""
     ok = db_delete_collection(collection_id)
     return {"success": ok}
 
 @router.get("/collections/{collection_id}/items")
-async def get_collection_items(collection_id: str):
+def get_collection_items(collection_id: str):
     """Get all asset filenames belonging to a collection"""
     items = db_get_collection_item_filenames(collection_id)
     return {"success": True, "collection_id": collection_id, "filenames": items}
 
 @router.post("/collections/{collection_id}/items")
-async def add_items_to_collection(collection_id: str, req: CollectionItemsRequest):
+def add_items_to_collection(collection_id: str, req: CollectionItemsRequest):
     """Add one or more assets to a collection"""
     added = []
     for fn in req.filenames:
@@ -785,14 +785,14 @@ async def add_items_to_collection(collection_id: str, req: CollectionItemsReques
     return {"success": True, "added_count": len(added), "filenames": added}
 
 @router.delete("/collections/{collection_id}/items/{filename}")
-async def remove_item_from_collection(collection_id: str, filename: str):
+def remove_item_from_collection(collection_id: str, filename: str):
     """Remove an asset from a collection"""
     ok = db_remove_asset_from_collection(collection_id, filename)
     return {"success": ok, "filename": filename}
 
 @router.post("/trash/test")
 @limiter.limit("15/minute")
-async def test_trash_system(request: Request):
+def test_trash_system(request: Request):
     """Test trash subsystem: verify disk write permissions, moving, and restoration"""
     results = {}
     try:

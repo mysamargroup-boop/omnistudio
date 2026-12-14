@@ -96,7 +96,7 @@ def seed_archetypes_if_empty(cur):
 
 
 @router.get("")
-async def get_characters():
+def get_characters():
     """Returns all saved characters from the database, seeding base archetypes if empty."""
     with get_db_cursor() as cur:
         seed_archetypes_if_empty(cur)
@@ -134,7 +134,7 @@ async def get_characters():
 
 
 @router.post("")
-async def save_character(payload: CharacterPayload):
+def save_character(payload: CharacterPayload):
     """Creates or updates a character in the database."""
     char_id = payload.id.strip() if payload.id and payload.id.strip() else f"char_{int(time.time()*1000)}"
     img = payload.imageUrl or payload.image_url or ""
@@ -185,7 +185,7 @@ async def save_character(payload: CharacterPayload):
 
 
 @router.put("/{char_id}")
-async def update_character(char_id: str, payload: CharacterPayload):
+def update_character(char_id: str, payload: CharacterPayload):
     """Updates an existing character in the database."""
     img = payload.imageUrl or payload.image_url or ""
     is_locked = 1 if (payload.isLocked or payload.is_locked) else 0
@@ -212,7 +212,7 @@ async def update_character(char_id: str, payload: CharacterPayload):
 
 
 @router.delete("/{char_id}")
-async def delete_character(char_id: str):
+def delete_character(char_id: str):
     """Deletes a character by ID from the database."""
     with get_db_cursor() as cur:
         cur.execute("DELETE FROM characters WHERE id = ?", (char_id,))
@@ -231,7 +231,7 @@ async def delete_character(char_id: str):
 
 
 @router.get("/active")
-async def get_active_character():
+def get_active_character():
     """Retrieves the currently locked active character from studio settings."""
     with get_db_cursor() as cur:
         cur.execute("SELECT setting_value FROM studio_settings WHERE setting_key = 'active_character'")
@@ -248,7 +248,7 @@ async def get_active_character():
 
 
 @router.post("/active")
-async def set_active_character(payload: ActiveCharacterPayload):
+def set_active_character(payload: ActiveCharacterPayload):
     """Sets or clears the locked active character in database studio settings."""
     char_dict = None
     if payload.character:
@@ -323,7 +323,7 @@ async def create_character_sheet(payload: CharacterSheetRequest):
 
 
 @router.get("/{char_id}/sheet")
-async def get_character_sheet(char_id: str):
+def get_character_sheet(char_id: str):
     """Retrieves an existing turnaround sheet for a character if generated."""
     with get_db_cursor() as cur:
         cur.execute("""
@@ -354,7 +354,7 @@ class SaveCustomSheetRequest(BaseModel):
 
 
 @router.post("/{char_id}/sheet")
-async def save_character_sheet(char_id: str, payload: SaveCustomSheetRequest):
+def save_character_sheet(char_id: str, payload: SaveCustomSheetRequest):
     """Saves or updates a custom uploaded turnaround sheet for a character."""
     import time
     now_ts = int(time.time())

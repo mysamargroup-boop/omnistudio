@@ -2,7 +2,9 @@
 const ROUTES: [string, string][] = [
   ["/social", "social.publish"],
   ["/account", "any"],
-  ["/admin", "admin"],
+  ["/hq", "admin"],
+  ["/editor", "tools.editor"],
+  ["/insights", "social.analytics"],
   ["/settings", "admin"],
   ["/publish", "admin"],
   ["/pipeline", "studio.pipeline"],
@@ -17,7 +19,8 @@ const ROUTES: [string, string][] = [
   ["/brand-kit", "studio.brandkit"],
 ];
 
-export const PUBLIC_ROUTES = ["/login", "/privacy", "/terms"];
+// /hq has its own admin sign-in and checks the role itself.
+export const PUBLIC_ROUTES = ["/login", "/hq", "/privacy", "/terms"];
 
 export function routePermission(path: string): string {
   const match = ROUTES.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`));

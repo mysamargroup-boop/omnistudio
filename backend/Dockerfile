@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsm6 \
     libxext6 \
     libgl1 \
+    fonts-noto-core \
     curl \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*

@@ -46,11 +46,34 @@ def get_user_by_email(email: str) -> dict | None:
     return _hydrate(row("SELECT * FROM users WHERE email = ?", (email.strip().lower(),)))
 
 
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+
+def _code_hash(code: str) -> str:
+    return hashlib.sha256(code.strip().upper().replace("-", "").encode()).hexdigest()
+
+
+def issue_activation_code(user_id: str) -> str:
+    """One-time code proving the person owns the mailbox; needed for the first password sign-in."""
+    code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(8))
+    run("UPDATE users SET activation_hash = ? WHERE id = ?", (_code_hash(code), user_id))
+    return f"{code[:4]}-{code[4:]}"
+
+
+def activation_matches(user: dict, code: str) -> bool:
+    return hmac.compare_digest(_code_hash(code), user.get("activation_hash") or "")
+
+
+def is_primary_admin(user: dict) -> bool:
+    return user["email"] == settings.ADMIN_EMAIL.strip().lower() and user["role"] == "admin"
+
+
 def public_user(user: dict) -> dict:
     return {
         "id": user["id"], "email": user["email"], "name": user["name"], "role": user["role"],
         "status": user["status"], "permissions": effective_permissions(user),
-        "created_at": user["created_at"],
+        "created_at": user["created_at"], "primary": is_primary_admin(user),
+        "needs_code": bool(user.get("activation_hash")), "google": bool(user.get("google_sub")),
     }
 
 

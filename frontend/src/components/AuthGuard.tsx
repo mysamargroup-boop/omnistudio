@@ -76,12 +76,14 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   if (!hasStudio) {
     return (
       <div className="min-h-screen w-full bg-[var(--bg-primary)]">
-        <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-zinc-200 dark:border-white/10">
+        <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-zinc-200 dark:border-white/10">
           <Link href="/social" className="flex items-center gap-2 text-sm font-extrabold">
             <OmniLogo size={24} /> OmniStudio
           </Link>
           <nav className="flex items-center gap-4 text-xs font-bold">
-            <Link href="/social">Social Hub</Link>
+            {can("social.publish") && <Link href="/social">Social Hub</Link>}
+            {can("tools.editor") && <Link href="/editor">Editor</Link>}
+            {can("social.analytics") && <Link href="/insights">Analysis</Link>}
             <Link href="/account">{user?.name}</Link>
             <button type="button" className="text-rose-500 cursor-pointer" onClick={signOut}>Sign out</button>
           </nav>

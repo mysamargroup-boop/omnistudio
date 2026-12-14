@@ -45,8 +45,10 @@ def make_admin(client):
 def make_member(client, admin, email="member@example.test"):
     assert client.post("/api/auth/register", json={"email": email, "name": "M", "password": PASSWORD}).json()["status"] == "pending"
     user_id = next(u["id"] for u in client.get("/api/admin/users", headers=admin).json()["users"] if u["email"] == email)
-    assert client.patch(f"/api/admin/users/{user_id}", headers=admin, json={"status": "active"}).status_code == 200
-    token = client.post("/api/auth/login", json={"email": email, "password": PASSWORD}).json()["access_token"]
+    approved = client.patch(f"/api/admin/users/{user_id}", headers=admin, json={"status": "active"})
+    assert approved.status_code == 200
+    token = client.post("/api/auth/login", json={"email": email, "password": PASSWORD,
+                                                 "code": approved.json()["activation_code"]}).json()["access_token"]
     return user_id, bearer(token)
 
 

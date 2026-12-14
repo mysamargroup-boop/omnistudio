@@ -70,23 +70,59 @@ CREATE TABLE IF NOT EXISTS automation_seen (
     file_id TEXT NOT NULL,
     PRIMARY KEY (automation_id, file_id)
 );
+CREATE TABLE IF NOT EXISTS user_ai_keys (
+    user_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    model TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (user_id, provider)
+);
+CREATE TABLE IF NOT EXISTS queue_slots (
+    user_id TEXT NOT NULL,
+    weekday INTEGER NOT NULL,
+    time TEXT NOT NULL,
+    tz TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+    PRIMARY KEY (user_id, weekday, time)
+);
+CREATE TABLE IF NOT EXISTS snippets (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    body TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS edit_jobs (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    result_media_id TEXT,
+    error TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS usage_events (
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 # Columns added to the pre-existing publish_posts table.
 POST_COLUMNS = {"owner_id": "TEXT", "target_ids": "TEXT", "error": "TEXT", "options": "TEXT"}
+USER_COLUMNS = {"google_sub": "TEXT", "activation_hash": "TEXT"}
 
 
 def init_hub_db() -> None:
     with db_session() as conn:
         conn.executescript(SCHEMA)
-        existing = {r[1] for r in conn.execute("PRAGMA table_info(publish_posts)")}
-        for column, kind in POST_COLUMNS.items():
-            if column not in existing:
-                try:
-                    conn.execute(f"ALTER TABLE publish_posts ADD COLUMN {column} {kind}")
-                except Exception as exc:  # another worker added it first
-                    if "duplicate column" not in str(exc).lower():
-                        raise
+        for table, columns in (("publish_posts", POST_COLUMNS), ("users", USER_COLUMNS)):
+            existing = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+            for column, kind in columns.items():
+                if column not in existing:
+                    try:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+                    except Exception as exc:  # another worker added it first
+                        if "duplicate column" not in str(exc).lower():
+                            raise
         conn.commit()
 
 

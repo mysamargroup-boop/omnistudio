@@ -70,3 +70,6 @@ yarn-error.log*
 .idea/
 *.swp
 *.swo
+
+# Local credential notes - never commit
+*.local.txt

@@ -789,14 +789,14 @@ async def clean_audio_upload_endpoint(
 
 @router.get("/presets")
 @limiter.limit("60/minute")
-async def get_presets_endpoint(request: Request):
+def get_presets_endpoint(request: Request):
     """Retrieve available camera hardware and GPS geotag spoofing presets."""
     return get_metadata_presets()
 
 
 @router.post("/inject")
 @limiter.limit("20/minute")
-async def inject_metadata_endpoint(req: MetadataInjectRequest, request: Request):
+def inject_metadata_endpoint(req: MetadataInjectRequest, request: Request):
     """
     Sanitizes AI media and injects authentic DSLR/Smartphone EXIF & container metadata.
     """

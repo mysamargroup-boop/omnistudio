@@ -2,8 +2,9 @@
 import json
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
@@ -63,9 +64,33 @@ class PostRequest(BaseModel):
     title: str = Field(default="", max_length=200)
     text: str = Field(default="", max_length=5000)
     media_id: str | None = None
-    targets: list[str] = Field(min_length=1, max_length=20)
+    targets: list[str] = Field(default_factory=list, max_length=20)
     scheduled_at: datetime | None = None
     youtube_privacy: str = Field(default="public", pattern="^(public|unlisted|private)$")
+    options: dict[str, dict[str, str | bool]] = Field(default_factory=dict)
+    mode: str = Field(default="publish", pattern="^(publish|draft|queue)$")
+
+
+class BulkRequest(BaseModel):
+    media_ids: list[str] = Field(min_length=1, max_length=50)
+    targets: list[str] = Field(min_length=1, max_length=20)
+    caption: str = Field(default="{filename}", max_length=5000)
+
+
+class Slot(BaseModel):
+    weekday: int = Field(ge=0, le=6)
+    time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+class SlotsRequest(BaseModel):
+    slots: list[Slot] = Field(max_length=70)
+    tz: str = Field(default="Asia/Kolkata", max_length=60)
+
+
+class SnippetRequest(BaseModel):
+    kind: str = Field(pattern="^(caption|hashtags)$")
+    name: str = Field(min_length=1, max_length=60)
+    body: str = Field(min_length=1, max_length=3000)
 
 
 class AutomationRequest(BaseModel):
@@ -89,7 +114,7 @@ def list_connections(user: dict = Depends(current_user)):
 
 @router.post("/connect/{target}")
 def connect(target: str, request: Request, response: Response, user: dict = Depends(current_user)):
-    if target not in oauth.TARGETS:
+    if target == "login" or target not in oauth.TARGETS:
         raise HTTPException(status_code=404, detail="Unknown platform")
     _need(user, "cloud.connect" if target in connections.CLOUD_PLATFORMS else "social.connect")
     url, state = _friendly(lambda: oauth.start(user["user_id"], target))
@@ -166,7 +191,9 @@ def _post_view(post: dict) -> dict:
     return {
         "id": post["id"], "title": post["title"], "text": post["content"], "status": post["status"],
         "scheduled_at": post["scheduled_at"], "published_at": post["published_at"], "error": post["error"],
-        "platforms": json.loads(post["platforms"] or "[]"),
+        "platforms": json.loads(post["platforms"] or "[]"), "targets": json.loads(post["target_ids"] or "[]"),
+        "media_id": (json.loads(post["media_urls"] or "[]") or [None])[0],
+        "options": json.loads(post["options"] or "{}"),
     }
 
 
@@ -177,23 +204,125 @@ def _own_post(post_id: str, user: dict) -> dict:
     return post
 
 
+def _next_free_slot(user_id: str) -> str:
+    """The first queue time in the next 60 days that has no post yet."""
+    slots = rows("SELECT weekday, time, tz FROM queue_slots WHERE user_id = ?", (user_id,))
+    if not slots:
+        raise HTTPException(status_code=400, detail="Set your posting times first (Queue tab).")
+    zone = ZoneInfo(slots[0]["tz"])
+    taken = set()
+    for post in rows("SELECT scheduled_at FROM publish_posts WHERE owner_id = ? AND status = 'scheduled'", (user_id,)):
+        try:
+            taken.add(datetime.fromisoformat(str(post["scheduled_at"])).astimezone(zone).strftime("%Y-%m-%d %H:%M"))
+        except ValueError:
+            pass
+    now = datetime.now(zone)
+    for offset in range(60):
+        day = now + timedelta(days=offset)
+        for slot in sorted(s["time"] for s in slots if s["weekday"] == day.weekday()):
+            hour, minute = map(int, slot.split(":"))
+            when = day.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            if when > now and when.strftime("%Y-%m-%d %H:%M") not in taken:
+                return when.isoformat()
+    raise HTTPException(status_code=400, detail="Your queue is full for the next 60 days.")
+
+
+def _server_time(value: datetime | None) -> str | None:
+    return value.astimezone().isoformat() if value else None
+
+
+def _check_options(payload: PostRequest) -> dict:
+    options = {k: v for k, v in payload.options.items() if k in ("youtube", "instagram", "facebook", "linkedin")}
+    if len(json.dumps(options)) > 20000:
+        raise HTTPException(status_code=400, detail="Post options are too large.")
+    return {**options, "youtube_privacy": payload.youtube_privacy}
+
+
 @router.get("/posts")
 def list_posts(user: dict = Depends(current_user)):
-    found = rows("SELECT * FROM publish_posts WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100", (user["user_id"],))
+    found = rows("SELECT * FROM publish_posts WHERE owner_id = ? ORDER BY scheduled_at DESC LIMIT 500", (user["user_id"],))
     return {"posts": [_post_view(p) for p in found]}
 
 
 @router.post("/posts")
 def create_post(payload: PostRequest, background: BackgroundTasks, user: dict = Depends(current_user)):
-    if not payload.text.strip() and not payload.media_id:
+    draft = payload.mode == "draft"
+    if not draft and not payload.text.strip() and not payload.media_id:
         raise HTTPException(status_code=400, detail="Write a caption or choose a file.")
-    when = payload.scheduled_at.astimezone().isoformat() if payload.scheduled_at else None
+    options = _check_options(payload)
+    when = _next_free_slot(user["user_id"]) if payload.mode == "queue" else _server_time(payload.scheduled_at)
     post_id = _friendly(lambda: engine.create_post(
-        user["user_id"], payload.title, payload.text, payload.media_id, payload.targets, when,
-        {"youtube_privacy": payload.youtube_privacy}))
-    if not when:
+        user["user_id"], payload.title, payload.text, payload.media_id, payload.targets, when, options,
+        "draft" if draft else "scheduled"))
+    if not when and not draft:
         background.add_task(engine.publish_post, post_id)
     return {"post": _post_view(_own_post(post_id, user))}
+
+
+@router.put("/posts/{post_id}")
+def edit_post(post_id: str, payload: PostRequest, background: BackgroundTasks, user: dict = Depends(current_user)):
+    old = _own_post(post_id, user)
+    if old["status"] not in ("draft", "scheduled", "failed"):
+        raise HTTPException(status_code=400, detail="This post can no longer be edited.")
+    result = create_post(payload, background, user)
+    run("DELETE FROM publish_posts WHERE id = ? AND status IN ('draft', 'scheduled', 'failed')", (post_id,))
+    return result
+
+
+@router.post("/posts/bulk")
+def bulk_schedule(payload: BulkRequest, user: dict = Depends(current_user)):
+    """One post per file, each in the next free queue time."""
+    records = [media.get(m, user["user_id"]) for m in payload.media_ids]
+    if not all(records):
+        raise HTTPException(status_code=404, detail="One of the files no longer exists.")
+    created = 0
+    for record in records:
+        title = Path(record["name"]).stem.replace("_", " ").replace("-", " ")
+        when = _next_free_slot(user["user_id"])
+        _friendly(lambda: engine.create_post(user["user_id"], title, payload.caption.replace("{filename}", title),
+                                             record["id"], payload.targets, when))
+        created += 1
+    return {"created": created}
+
+
+# ---------------------------------------------------------------- queue + saved captions
+@router.get("/queue")
+def get_queue(user: dict = Depends(current_user)):
+    slots = rows("SELECT weekday, time, tz FROM queue_slots WHERE user_id = ? ORDER BY weekday, time", (user["user_id"],))
+    return {"slots": [{"weekday": s["weekday"], "time": s["time"]} for s in slots],
+            "tz": slots[0]["tz"] if slots else ""}
+
+
+@router.put("/queue")
+def put_queue(payload: SlotsRequest, user: dict = Depends(current_user)):
+    try:
+        ZoneInfo(payload.tz)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Unknown time zone")
+    run("DELETE FROM queue_slots WHERE user_id = ?", (user["user_id"],))
+    for slot in payload.slots:
+        run("INSERT OR IGNORE INTO queue_slots (user_id, weekday, time, tz) VALUES (?, ?, ?, ?)",
+            (user["user_id"], slot.weekday, slot.time, payload.tz))
+    return {"success": True}
+
+
+@router.get("/snippets")
+def list_snippets(user: dict = Depends(current_user)):
+    return {"snippets": rows("SELECT id, kind, name, body FROM snippets WHERE owner_id = ? ORDER BY name", (user["user_id"],))}
+
+
+@router.post("/snippets")
+def add_snippet(payload: SnippetRequest, user: dict = Depends(current_user)):
+    snippet_id = f"snp_{uuid.uuid4().hex[:10]}"
+    run("INSERT INTO snippets (id, owner_id, kind, name, body) VALUES (?, ?, ?, ?, ?)",
+        (snippet_id, user["user_id"], payload.kind, payload.name, payload.body))
+    return {"id": snippet_id}
+
+
+@router.delete("/snippets/{snippet_id}")
+def delete_snippet(snippet_id: str, user: dict = Depends(current_user)):
+    run("DELETE FROM snippets WHERE id = ? AND owner_id = ?", (snippet_id, user["user_id"]))
+    return {"success": True}
 
 
 @router.post("/posts/{post_id}/retry")

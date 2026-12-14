@@ -1122,7 +1122,7 @@ async def get_agent_history():
     return {"success": True, "history": history}
 
 @router.delete("/agent/{pipeline_id}")
-async def cancel_agent_pipeline(pipeline_id: str):
+def cancel_agent_pipeline(pipeline_id: str):
     orchestrator = get_default_orchestrator()
     cancelled = orchestrator.cancel_task(pipeline_id)
     return {"success": True, "pipeline_id": pipeline_id, "message": "Cancelled" if cancelled else "No active task to cancel"}

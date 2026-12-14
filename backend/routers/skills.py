@@ -24,13 +24,13 @@ class CreateSkillRequest(BaseModel):
 
 @router.get("", response_model=List[SkillDefinition])
 @limiter.limit("60/minute")
-async def list_skills(request: Request):
+def list_skills(request: Request):
     """List all built-in and user-uploaded directorial skills."""
     return skill_manager.list_skills()
 
 @router.get("/{skill_id}")
 @limiter.limit("60/minute")
-async def get_skill(skill_id: str, request: Request):
+def get_skill(skill_id: str, request: Request):
     """Retrieve details of a specific skill."""
     skill = skill_manager.get_skill(skill_id)
     if not skill:
@@ -39,7 +39,7 @@ async def get_skill(skill_id: str, request: Request):
 
 @router.post("", response_model=SkillDefinition)
 @limiter.limit("20/minute")
-async def create_skill(req: CreateSkillRequest, request: Request):
+def create_skill(req: CreateSkillRequest, request: Request):
     """Create or update a custom directorial skill via JSON."""
     try:
         return skill_manager.save_custom_skill(req.dict())
@@ -80,7 +80,7 @@ async def upload_skill_file(file: UploadFile = File(...), request: Request = Non
 
 @router.delete("/{skill_id}")
 @limiter.limit("20/minute")
-async def delete_skill(skill_id: str, request: Request):
+def delete_skill(skill_id: str, request: Request):
     """Delete a user-uploaded custom skill. Builtin skills cannot be deleted."""
     deleted = skill_manager.delete_custom_skill(skill_id)
     if not deleted:

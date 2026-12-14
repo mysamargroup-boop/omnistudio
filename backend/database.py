@@ -27,9 +27,10 @@ def supabase_rest_request(endpoint: str, method: str = "GET", data: Optional[Any
     if not is_supabase():
         return {"success": False, "error": "Supabase credentials not configured"}
     url = f"{settings.SUPABASE_URL.rstrip('/')}/rest/v1/{endpoint}"
+    api_key = settings.SUPABASE_SERVICE_ROLE_KEY or settings.SUPABASE_ANON_KEY
     headers = {
-        "apikey": settings.SUPABASE_ANON_KEY,
-        "Authorization": f"Bearer {settings.SUPABASE_ANON_KEY}",
+        "apikey": api_key,
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
         "Prefer": "resolution=merge-duplicates,return=representation"
     }
@@ -870,7 +871,7 @@ def db_save_project(
 def db_save_setting(key: str, value: str):
     """Save studio setting to Supabase Cloud and local SQLite with at-rest encryption for secrets."""
     stored_val = encrypt_secret(value) if is_sensitive_key(key) else value
-    if is_supabase():
+    if is_supabase() and not is_sensitive_key(key):
         payload = {"setting_key": key, "setting_value": stored_val}
         supabase_rest_request("studio_settings", method="POST", data=payload)
     try:
@@ -887,36 +888,37 @@ def _readable(values: dict) -> dict:
 
 
 def db_get_all_settings() -> dict:
-    """Fetch all studio settings from Supabase Cloud or fallback SQLite with transparent decryption."""
+    """Non-secret settings come from Supabase (if set up) and SQLite; secrets only from local SQLite."""
     settings_dict = {}
-    if is_supabase():
-        try:
-            res = supabase_rest_request("studio_settings?select=setting_key,setting_value")
-            if res.get("success") and isinstance(res.get("data"), list):
-                for row in res["data"]:
-                    val = row.get("setting_value")
-                    if isinstance(val, str) and ((val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'"))):
-                        try:
-                            val = json.loads(val)
-                        except Exception:
-                            val = val.strip("\"'")
-                    k = row.get("setting_key")
-                    if k:
-                        settings_dict[k] = decrypt_secret(val) if (is_sensitive_key(k) or (isinstance(val, str) and val.startswith("gAAAAA"))) else val
-                if _readable(settings_dict):
-                    return _readable(settings_dict)
-        except Exception as e:
-            db_logger.warning("[Supabase Settings Fetch Warning] %s", e)
+
+    def _value(k, val):
+        return decrypt_secret(val) if (is_sensitive_key(k) or (isinstance(val, str) and val.startswith("gAAAAA"))) else val
 
     try:
         with db_session() as conn:
             cur = conn.cursor()
             cur.execute("SELECT setting_key, setting_value FROM studio_settings")
             for row in cur.fetchall():
-                k, val = row[0], row[1]
-                settings_dict[k] = decrypt_secret(val) if (is_sensitive_key(k) or (isinstance(val, str) and val.startswith("gAAAAA"))) else val
+                settings_dict[row[0]] = _value(row[0], row[1])
     except Exception as e:
         db_logger.error("[SQLite Settings Fetch Error] %s", e)
+
+    if is_supabase():
+        try:
+            res = supabase_rest_request("studio_settings?select=setting_key,setting_value")
+            if res.get("success") and isinstance(res.get("data"), list):
+                for row in res["data"]:
+                    k, val = row.get("setting_key"), row.get("setting_value")
+                    if not k or is_sensitive_key(k):
+                        continue
+                    if isinstance(val, str) and ((val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'"))):
+                        try:
+                            val = json.loads(val)
+                        except Exception:
+                            val = val.strip("\"'")
+                    settings_dict[k] = _value(k, val)
+        except Exception as e:
+            db_logger.warning("[Supabase Settings Fetch Warning] %s", e)
     return _readable(settings_dict)
 
 def db_save_api_key(service: str, key_value: str):

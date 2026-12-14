@@ -20,7 +20,7 @@ class WebFetchRequest(BaseModel):
     url: str
 
 @router.get("/actors")
-async def get_featured_actors():
+def get_featured_actors():
     """Returns curated Apify actors catalog and token status."""
     token = apify_service.get_apify_token()
     actors = apify_service.list_featured_actors()
@@ -102,7 +102,7 @@ class SetTokenRequest(BaseModel):
     token: str
 
 @router.get("/history")
-async def get_apify_history(limit: int = Query(default=50, ge=1, le=100)):
+def get_apify_history(limit: int = Query(default=50, ge=1, le=100)):
     """Retrieves list of past Apify scraping runs."""
     try:
         history = apify_service.get_apify_history(limit=limit)
@@ -116,7 +116,7 @@ async def get_apify_history(limit: int = Query(default=50, ge=1, le=100)):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/token")
-async def set_apify_token(payload: SetTokenRequest):
+def set_apify_token(payload: SetTokenRequest):
     """Saves Apify API Token into studio settings with transparent encryption."""
     import os
     try:

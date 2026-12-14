@@ -3,7 +3,6 @@ import { Montserrat, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
-import SmoothScroll from "@/components/SmoothScroll";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { AuthProvider } from "@/context/AuthContext";
 import AuthGuard from "@/components/AuthGuard";
@@ -43,10 +42,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="antialiased bg-[var(--bg-primary)] text-zinc-900 dark:text-zinc-100 selection:bg-rose-500 selection:text-white dark:selection:bg-rose-500 dark:selection:text-white overflow-x-clip w-full">
         <ThemeProvider>
           <AuthProvider>
-            <SmoothScroll>
               <AuthGuard>{children}</AuthGuard>
               <PWAInstallPrompt />
-            </SmoothScroll>
           </AuthProvider>
         </ThemeProvider>
       </body>

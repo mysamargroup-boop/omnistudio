@@ -12,8 +12,8 @@ from hub import higgsfield, integrations
 from hub.db import audit, rows, run
 from hub.mailer import send_mail
 from hub.permissions import GRANTABLE, ROLES
-from hub.users import get_user, hash_password, list_users, public_user
-from routers.auth import set_status
+from hub.users import get_user, hash_password, is_primary_admin, list_users, public_user
+from routers.auth import send_activation, set_status
 
 router = APIRouter(prefix="/api/admin", tags=["Administration"])
 
@@ -31,6 +31,8 @@ def _target(user_id: str, admin: dict) -> dict:
         raise HTTPException(status_code=404, detail="User not found")
     if user_id == admin.get("user_id"):
         raise HTTPException(status_code=400, detail="You cannot change your own role or status.")
+    if is_primary_admin(user):
+        raise HTTPException(status_code=400, detail="The first admin account cannot be changed by other admins.")
     return user
 
 
@@ -56,15 +58,25 @@ def update_user(user_id: str, payload: UserUpdate, admin: dict = Depends(require
             raise HTTPException(status_code=400, detail=f"Unknown permission: {', '.join(sorted(unknown))}")
         run("UPDATE users SET permissions = ? WHERE id = ?", (json.dumps(payload.permissions), user_id))
         audit(actor, "user.permissions", user_id)
+    code = None
     if payload.status is not None:
         if payload.status in ("active", "rejected"):
-            set_status(user_id, payload.status == "active", actor)
+            code = set_status(user_id, payload.status == "active", actor)
         elif payload.status == "suspended":
             run("UPDATE users SET status = 'suspended', token_version = token_version + 1 WHERE id = ?", (user_id,))
             audit(actor, "user.suspended", user_id)
         else:
             raise HTTPException(status_code=400, detail="Unknown status")
-    return {"user": public_user(get_user(user["id"]))}
+    return {"user": public_user(get_user(user["id"])), "activation_code": code}
+
+
+@router.post("/users/{user_id}/resend-code")
+def resend_code(user_id: str, admin: dict = Depends(require_admin_token)):
+    user = _target(user_id, admin)
+    if user["status"] != "active" or not user["activation_hash"]:
+        raise HTTPException(status_code=400, detail="This account is not waiting for a code.")
+    audit(admin.get("email") or "service", "user.code_resent", user_id)
+    return {"activation_code": send_activation(user)}
 
 
 @router.post("/users/{user_id}/reset-password")
@@ -83,8 +95,10 @@ def delete_user(user_id: str, admin: dict = Depends(require_admin_token)):
     for media_file in rows("SELECT path FROM media_files WHERE owner_id = ?", (user_id,)):
         Path(media_file["path"]).unlink(missing_ok=True)
     run("DELETE FROM automation_seen WHERE automation_id IN (SELECT id FROM automations WHERE owner_id = ?)", (user_id,))
-    for table in ("automations", "connections", "media_files", "publish_posts"):
+    for table in ("automations", "connections", "media_files", "publish_posts", "snippets", "edit_jobs"):
         run(f"DELETE FROM {table} WHERE owner_id = ?", (user_id,))
+    for table in ("user_ai_keys", "queue_slots", "usage_events"):
+        run(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
     run("DELETE FROM users WHERE id = ?", (user_id,))
     audit(admin.get("email") or "service", "user.deleted", user_id)
     return {"success": True}

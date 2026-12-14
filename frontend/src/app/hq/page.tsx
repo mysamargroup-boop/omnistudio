@@ -4,15 +4,40 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useAuth, StudioUser } from "@/context/AuthContext";
 import { request } from "@/lib/session";
 import { Button, Card, Notice, Tabs, inputClass, useAction } from "@/components/hub/ui";
+import { AdminSignIn, Backups, ServerKeys, ServerUsage } from "@/components/hub/AdminSections";
+import Link from "next/link";
 
-type AdminUser = StudioUser & { status: string };
+type AdminUser = StudioUser & { status: string; primary: boolean; needs_code: boolean; google: boolean };
 interface Field { name: string; secret: boolean; set: boolean; value: string }
 interface Integration { provider: string; label: string; console: string; configured: boolean; redirect_uri: string | null; fields: Field[] }
 interface Event { actor: string; action: string; target: string; created_at: string }
 
-export default function AdminPage() {
+export default function HqPage() {
+  const { user, loading, isAdmin, signOut } = useAuth();
+  if (loading) return <p className="p-10 text-center text-xs text-zinc-500">Loading...</p>;
+  if (!user) return <AdminSignIn />;
+  if (!isAdmin) {
+    return (
+      <p className="p-10 text-center text-xs">
+        This page is for admins. <Link className="underline" href="/">Go back</Link>
+      </p>
+    );
+  }
+  return (
+    <div className="px-4 sm:px-8 py-6 space-y-4">
+      <div className="max-w-4xl mx-auto flex justify-end gap-4 text-xs font-bold">
+        <Link href="/">Open studio</Link>
+        <Link href="/account">My account</Link>
+        <button type="button" className="text-rose-500 cursor-pointer" onClick={signOut}>Sign out</button>
+      </div>
+      <Panel />
+    </div>
+  );
+}
+
+function Panel() {
   const { user: me } = useAuth();
-  const [tab, setTab] = useState<"users" | "integrations" | "higgsfield" | "activity">("users");
+  const [tab, setTab] = useState<"users" | "keys" | "integrations" | "server" | "backups" | "higgsfield" | "activity">("users");
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [roles, setRoles] = useState<Record<string, string[]>>({});
   const [permissions, setPermissions] = useState<Record<string, string>>({});
@@ -44,8 +69,18 @@ export default function AdminPage() {
     });
   }, [tab, run, loadUsers, loadIntegrations]);
 
-  const update = (id: string, body: unknown, success = "Saved.") =>
-    run(async () => { await request(`/api/admin/users/${id}`, "PATCH", body); await loadUsers(); }, success);
+  const showCode = (email: string, code: string) =>
+    setMessage({ text: `The email could not be sent (set up Email in Integrations). Give ${email} this activation code:\n${code}` });
+
+  const update = (id: string, body: unknown, success = "Saved.") => {
+    let code: string | null = null;
+    return run(async () => {
+      const data = await request<{ activation_code: string | null; user: { email: string } }>(`/api/admin/users/${id}`, "PATCH", body);
+      code = data.activation_code;
+      await loadUsers();
+      if (code) window.setTimeout(() => showCode(data.user.email, code as string));
+    }, success);
+  };
 
   const togglePermission = (user: AdminUser, key: string, on: boolean) =>
     update(user.id, { permissions: on ? [...user.permissions, key] : user.permissions.filter((p) => p !== key) });
@@ -53,13 +88,15 @@ export default function AdminPage() {
   return (
     <div className="space-y-4 max-w-4xl w-full mx-auto">
       <h1 className="text-lg font-extrabold text-zinc-900 dark:text-white">Admin</h1>
-      <Tabs tabs={[["users", "Users"], ["integrations", "Integrations"], ["higgsfield", "Higgsfield CLI"], ["activity", "Activity"]]}
+      <Tabs tabs={[["users", "Users"], ["keys", "AI keys"], ["integrations", "Integrations"], ["server", "Server & storage"],
+        ["backups", "Backups"], ["higgsfield", "Higgsfield CLI"], ["activity", "Activity"]]}
         active={tab} onChange={(t) => { setTab(t); setMessage(null); }} />
       <Notice message={message} />
 
       {tab === "users" && users.map((u) => (
-        <Card key={u.id} title={`${u.name}${u.id === me?.id ? " (you)" : ""}`} hint={`${u.email} · ${u.status}`}>
-          {u.id !== me?.id && (
+        <Card key={u.id} title={`${u.name}${u.id === me?.id ? " (you)" : ""}${u.primary ? " · first admin" : ""}`}
+          hint={`${u.email} · ${u.status}${u.google ? " · Google" : ""}${u.needs_code ? " · has not used the activation code yet" : ""}`}>
+          {u.id !== me?.id && !u.primary && (
             <>
               <div className="flex flex-wrap items-center gap-2">
                 {u.status === "pending" ? (
@@ -72,8 +109,15 @@ export default function AdminPage() {
                     {u.status === "active" ? "Suspend" : "Activate"}
                   </Button>
                 )}
+                {u.needs_code && u.status === "active" && (
+                  <Button disabled={busy} onClick={() => run(async () => {
+                    const data = await request<{ activation_code: string | null }>(`/api/admin/users/${u.id}/resend-code`, "POST");
+                    if (data.activation_code) window.setTimeout(() => showCode(u.email, data.activation_code as string));
+                  }, "New code emailed.")}>New code</Button>
+                )}
                 <select className={`${inputClass} !w-auto`} value={u.role} disabled={busy}
-                  onChange={(e) => update(u.id, { role: e.target.value }, "Role changed; permissions reset to that role.")}>
+                  onChange={(e) => (e.target.value !== "admin" || window.confirm(`Make ${u.email} an admin? They get full control, including API keys.`))
+                    && update(u.id, { role: e.target.value }, "Role changed; permissions reset to that role.")}>
                   {Object.keys(roles).map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>
                 <Button onClick={() => window.confirm(`Reset the password of ${u.email}?`) && run(async () => {
@@ -103,7 +147,10 @@ export default function AdminPage() {
       {tab === "integrations" && integrations.map((item) => (
         <Card key={item.provider} title={`${item.label}${item.configured ? " ✓" : ""}`}
           hint={item.provider === "smtp"
-            ? `Approval requests are emailed to ${adminEmail}. Without this, approve from the Users tab.`
+            ? `Approval requests go to ${adminEmail}, and new users get their activation code by email.`
+            : item.provider === "apify" ? "Lets users analyse any public Instagram profile. Each lookup uses your Apify credit."
+            : item.provider === "hostinger" ? "Shows your VPS plan, CPU, memory, disk and traffic under Server & storage."
+            : item.provider === "google" ? "One app for YouTube, Drive and \"Sign in with Google\". Users only click Allow."
             : "Create one developer app and paste its ID and secret. Users then only click Connect."}>
           <p className="text-xs">
             <a className="underline text-emerald-600" href={item.console} target="_blank" rel="noreferrer">Open developer console</a>
@@ -136,6 +183,10 @@ export default function AdminPage() {
           </div>
         </Card>
       ))}
+
+      {tab === "keys" && <ServerKeys />}
+      {tab === "server" && <ServerUsage />}
+      {tab === "backups" && <Backups />}
 
       {tab === "higgsfield" && higgs && (
         <Card title="Higgsfield CLI" hint="Only the admin can see or use this.">

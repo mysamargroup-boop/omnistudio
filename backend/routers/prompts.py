@@ -334,7 +334,7 @@ def ensure_table_exists():
 # Endpoints
 # -----------------------------------------------------------------------------
 @router.get("")
-async def list_prompts(
+def list_prompts(
     search: Optional[str] = Query(None, description="Search term in title, prompt, or tags"),
     category: Optional[str] = Query(None, description="Filter by category (cinematic, fashion, commercial, etc.)"),
     studio_type: Optional[str] = Query(None, description="Filter by studio type (all, image, video)"),
@@ -384,7 +384,7 @@ async def list_prompts(
 
 
 @router.post("")
-async def create_prompt(payload: PromptCreate):
+def create_prompt(payload: PromptCreate):
     """
     Save a new prompt into the saved_prompts table.
     Returns the saved prompt item.
@@ -422,7 +422,7 @@ async def create_prompt(payload: PromptCreate):
 
 
 @router.get("/{prompt_id}")
-async def get_prompt_by_id(prompt_id: str):
+def get_prompt_by_id(prompt_id: str):
     """Retrieve a single prompt by its ID."""
     ensure_table_exists()
     row = execute_sql("SELECT * FROM saved_prompts WHERE id = ?", (prompt_id,), fetch_one=True)
@@ -432,7 +432,7 @@ async def get_prompt_by_id(prompt_id: str):
 
 
 @router.put("/{prompt_id}")
-async def update_prompt(prompt_id: str, payload: PromptUpdate):
+def update_prompt(prompt_id: str, payload: PromptUpdate):
     """
     Update prompt details by ID.
     Returns the updated prompt item.
@@ -489,7 +489,7 @@ async def update_prompt(prompt_id: str, payload: PromptUpdate):
 
 
 @router.delete("/{prompt_id}")
-async def delete_prompt(prompt_id: str):
+def delete_prompt(prompt_id: str):
     """
     Delete a prompt by ID.
     Returns { "success": True, "id": prompt_id }.
@@ -501,7 +501,7 @@ async def delete_prompt(prompt_id: str):
 
 @router.post("/{prompt_id}/favorite")
 @router.put("/{prompt_id}/favorite")
-async def toggle_favorite(prompt_id: str):
+def toggle_favorite(prompt_id: str):
     """
     Toggle is_favorite (0 <-> 1) for a prompt.
     Returns { "success": True, "id": prompt_id, "is_favorite": new_val }.

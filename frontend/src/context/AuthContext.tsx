@@ -18,7 +18,7 @@ interface AuthContextType {
   isAdmin: boolean;
   /** "any" = signed in, "admin" = admin only, "studio.*" = any studio permission. */
   can: (permission: string) => boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, code?: string) => Promise<void>;
   register: (data: { email: string; name: string; password: string; setup_code: string }) => Promise<string>;
   signOut: () => void;
   refresh: () => Promise<void>;
@@ -54,8 +54,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  const login = async (email: string, password: string) => {
-    const data = await request<{ access_token: string; user: StudioUser }>("/api/auth/login", "POST", { email, password });
+  const login = async (email: string, password: string, code = "") => {
+    const data = await request<{ access_token: string; user: StudioUser }>("/api/auth/login", "POST", { email, password, code });
     setToken(data.access_token);
     setUser(data.user);
   };

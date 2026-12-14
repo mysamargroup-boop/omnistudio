@@ -2,14 +2,14 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { getApiBase } from "@/lib/api";
-import { getToken, request } from "@/lib/session";
+import { request } from "@/lib/session";
 import CloudBrowser from "@/components/hub/CloudBrowser";
+import Composer, { Draft, draftFromPost, emptyDraft } from "@/components/hub/Composer";
+import { Calendar, Queue } from "@/components/hub/Planner";
+import AiKeys from "@/components/hub/AiKeys";
 import { Button, Card, Notice, Tabs, inputClass, useAction } from "@/components/hub/ui";
+import { Connection, Media, Post, Snippet } from "@/components/hub/types";
 
-interface Connection { id: string; platform: string; kind: "social" | "cloud"; name: string; status: string }
-interface Media { id: string; name: string; mime: string }
-interface Post { id: string; title: string; text: string; status: string; scheduled_at: string; error: string | null; platforms: string[] }
 interface Rule { id: string; name: string; every_hours: number; enabled: number; last_result: string | null; targets: string[] }
 
 const SOCIAL: [string, string, string][] = [
@@ -23,7 +23,7 @@ const EMPTY_S3 = { name: "", access_key: "", secret_key: "", bucket: "", region:
 
 export default function SocialHubPage() {
   const { can } = useAuth();
-  const [tab, setTab] = useState<"accounts" | "compose" | "posts" | "automation">("accounts");
+  const [tab, setTab] = useState<"accounts" | "compose" | "calendar" | "posts" | "queue" | "automation" | "ai">("accounts");
   const [connections, setConnections] = useState<Connection[]>([]);
   const [available, setAvailable] = useState<Record<string, boolean>>({});
   const [media, setMedia] = useState<Media[]>([]);
@@ -32,7 +32,8 @@ export default function SocialHubPage() {
   const { message, setMessage, busy, run } = useAction();
 
   const [s3, setS3] = useState(EMPTY_S3);
-  const [draft, setDraft] = useState({ title: "", text: "", media_id: "", when: "", youtube_privacy: "public" });
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [snippets, setSnippets] = useState<Snippet[]>([]);
   const [targets, setTargets] = useState<string[]>([]);
   const [source, setSource] = useState("");
   const [auto, setAuto] = useState({ name: "", folder: "", folderPath: "Home", caption: "{filename}", every_hours: 24 });
@@ -50,9 +51,11 @@ export default function SocialHubPage() {
   const loadPosts = useCallback(async () => setPosts((await request<{ posts: Post[] }>("/api/social/posts")).posts), []);
   const loadRules = useCallback(async () => setRules((await request<{ automations: Rule[] }>("/api/social/automations")).automations), []);
 
+  const loadSnippets = useCallback(async () => setSnippets((await request<{ snippets: Snippet[] }>("/api/social/snippets")).snippets), []);
+
   useEffect(() => {
-    run(async () => { await Promise.all([loadConnections(), loadMedia(), loadPosts(), loadRules()]); });
-  }, [run, loadConnections, loadMedia, loadPosts, loadRules]);
+    run(async () => { await Promise.all([loadConnections(), loadMedia(), loadPosts(), loadRules(), loadSnippets()]); });
+  }, [run, loadConnections, loadMedia, loadPosts, loadRules, loadSnippets]);
 
   // The popup reports back when the provider has redirected to our callback.
   useEffect(() => {
@@ -66,7 +69,7 @@ export default function SocialHubPage() {
   }, [loadConnections, setMessage]);
 
   useEffect(() => {
-    if (tab !== "posts" && tab !== "automation") return;
+    if (tab !== "posts" && tab !== "automation" && tab !== "calendar") return;
     const timer = setInterval(() => { loadPosts(); loadRules(); }, 5000);
     return () => clearInterval(timer);
   }, [tab, loadPosts, loadRules]);
@@ -94,36 +97,11 @@ export default function SocialHubPage() {
     run(async () => { await request(`/api/social/connections/${c.id}`, "DELETE"); await loadConnections(); });
   };
 
-  const upload = (file?: File) => {
-    if (!file) return;
-    const body = new FormData();
-    body.append("file", file);
-    run(async () => {
-      const saved = await request<Media>("/api/social/media", "POST", body);
-      await loadMedia();
-      setDraft((d) => ({ ...d, media_id: saved.id }));
-    }, "File uploaded.");
+  const openPost = (post: Post) => {
+    if (!["draft", "scheduled", "failed"].includes(post.status)) { setTab("posts"); return; }
+    setDraft(draftFromPost(post));
+    setTab("compose");
   };
-
-  const importFile = (fileId: string) =>
-    run(async () => {
-      const saved = await request<Media>(`/api/social/cloud/${source}/import`, "POST", { file_id: fileId });
-      await loadMedia();
-      setDraft((d) => ({ ...d, media_id: saved.id }));
-    }, "Imported from cloud.");
-
-  const publish = () =>
-    run(async () => {
-      await request("/api/social/posts", "POST", {
-        title: draft.title, text: draft.text, media_id: draft.media_id || null, targets,
-        youtube_privacy: draft.youtube_privacy,
-        scheduled_at: draft.when ? new Date(draft.when).toISOString() : null,
-      });
-      setDraft({ title: "", text: "", media_id: "", when: "", youtube_privacy: "public" });
-      setTargets([]);
-      await loadPosts();
-      setTab("posts");
-    }, draft.when ? "Post scheduled." : "Publishing started.");
 
   const createRule = () =>
     run(async () => {
@@ -134,10 +112,6 @@ export default function SocialHubPage() {
       setTargets([]);
       await loadRules();
     }, "Automation created. The first file is posted within a minute.");
-
-  const selected = media.find((m) => m.id === draft.media_id);
-  const fileUrl = (id: string) =>
-    `${getApiBase()}/api/social/media/${id}/file?access_token=${encodeURIComponent(getToken() ?? "")}`;
 
   const targetPicker = (
     <div className="flex flex-wrap gap-2">
@@ -174,7 +148,8 @@ export default function SocialHubPage() {
         <h1 className="text-lg font-extrabold text-zinc-900 dark:text-white">Social Hub</h1>
         <p className="text-xs text-zinc-500">Connect accounts once, then post or automate from here.</p>
       </div>
-      <Tabs tabs={[["accounts", "Accounts"], ["compose", "Create post"], ["posts", "Posts"], ["automation", "Automation"]]}
+      <Tabs tabs={[["accounts", "Accounts"], ["compose", "Create post"], ["calendar", "Calendar"], ["queue", "Queue & bulk"],
+        ["posts", "Posts"], ["automation", "Automation"], ["ai", "AI keys"]]}
         active={tab} onChange={(t) => { setTab(t); setTargets([]); setMessage(null); }} />
       <Notice message={message} />
 
@@ -225,52 +200,19 @@ export default function SocialHubPage() {
       )}
 
       {tab === "compose" && (
-        <>
-          <Card title="1. Choose media" hint="Upload from this device or import from a connected drive. Photos and videos up to 500 MB.">
-            <input type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.mov" className="text-xs" disabled={busy}
-              onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
-            {clouds.length > 0 && cloudPicker}
-            {source && <CloudBrowser connectionId={source} onFile={importFile} />}
-            <div className="flex gap-2 items-center">
-              <select className={inputClass} value={draft.media_id} onChange={(e) => setDraft({ ...draft, media_id: e.target.value })}>
-                <option value="">Text only (no file)</option>
-                {media.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
-              {draft.media_id && (
-                <Button variant="danger" onClick={() => run(async () => {
-                  await request(`/api/social/media/${draft.media_id}`, "DELETE");
-                  setDraft({ ...draft, media_id: "" }); await loadMedia();
-                })}>Delete file</Button>
-              )}
-            </div>
-            {selected && (selected.mime.startsWith("video")
-              ? <video src={fileUrl(selected.id)} controls className="max-h-64 rounded-xl" />
-              : <img src={fileUrl(selected.id)} alt={selected.name} className="max-h-64 rounded-xl" />)}
-          </Card>
-          <Card title="2. Write and choose accounts">
-            <input className={inputClass} placeholder="Title (used by YouTube)" maxLength={100} value={draft.title}
-              onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-            <textarea className={inputClass} rows={5} placeholder="Caption / description" maxLength={5000} value={draft.text}
-              onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
-            {targetPicker}
-            <div className="grid sm:grid-cols-2 gap-2">
-              <label className="text-xs text-zinc-500">Schedule (empty = post now)
-                <input type="datetime-local" className={inputClass} value={draft.when}
-                  onChange={(e) => setDraft({ ...draft, when: e.target.value })} />
-              </label>
-              <label className="text-xs text-zinc-500">YouTube visibility
-                <select className={inputClass} value={draft.youtube_privacy}
-                  onChange={(e) => setDraft({ ...draft, youtube_privacy: e.target.value })}>
-                  <option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option>
-                </select>
-              </label>
-            </div>
-            <Button variant="primary" disabled={busy || !targets.length} onClick={publish}>
-              {draft.when ? "Schedule post" : "Post now"}
-            </Button>
-          </Card>
-        </>
+        <Composer connections={connections} media={media} snippets={snippets} draft={draft} setDraft={setDraft}
+          run={run} busy={busy} reloadMedia={loadMedia} reloadSnippets={loadSnippets}
+          onSaved={async () => { await loadPosts(); setTab("calendar"); }} />
       )}
+
+      {tab === "calendar" && <Calendar posts={posts} onOpen={openPost} />}
+
+      {tab === "queue" && (
+        <Queue connections={connections} media={media} run={run} busy={busy} reloadMedia={loadMedia}
+          onScheduled={async () => { await loadPosts(); setTab("calendar"); }} />
+      )}
+
+      {tab === "ai" && <AiKeys />}
 
       {tab === "posts" && (
         <Card title="Your posts">
@@ -285,6 +227,8 @@ export default function SocialHubPage() {
               <p className="text-zinc-500 capitalize">{p.platforms.join(", ")} · {new Date(p.scheduled_at).toLocaleString()}</p>
               {p.error && <p className="text-rose-500 whitespace-pre-line">{p.error}</p>}
               <div className="flex gap-1">
+                {["draft", "scheduled", "failed"].includes(p.status) && <Button onClick={() => openPost(p)}>Edit</Button>}
+                <Button onClick={() => { setDraft({ ...draftFromPost(p), id: "", when: "" }); setTab("compose"); }}>Duplicate</Button>
                 {["failed", "partial"].includes(p.status) && (
                   <Button onClick={() => run(async () => { await request(`/api/social/posts/${p.id}/retry`, "POST"); await loadPosts(); })}>
                     Retry failed

@@ -106,6 +106,8 @@ class CronSchedulerService:
                 self.last_backup_timestamp = today_str
                 if res.get("success"):
                     logger.info("Automated daily backup created: %s (%s MB)", res.get("filename"), res.get("size_mb"))
+                    from hub.runtime import copy_offsite
+                    await asyncio.to_thread(copy_offsite, res.get("filename", ""))
                 else:
                     marker.unlink(missing_ok=True)
                     logger.warning("Automated daily backup failed: %s", res.get("error"))

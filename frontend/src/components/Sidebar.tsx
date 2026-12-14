@@ -161,6 +161,8 @@ export default function Sidebar() {
         { href: "/pipeline", label: "Auto Pipeline", icon: Cpu, badge: "AI AGENT" },
         { href: "/publish", label: "Publish Studio", icon: Share2, badge: "MULTI-CHANNEL" },
         { href: "/social", label: "Social Hub", icon: Radio, badge: "AUTOMATE" },
+        { href: "/editor", label: "Video Editor", icon: Video, badge: "EDIT" },
+        { href: "/insights", label: "Instagram Analysis", icon: Radio, badge: "STATS" },
       ],
     },
     {
@@ -196,7 +198,7 @@ export default function Sidebar() {
           badge: "IDENTITY",
         },
         { href: "/settings", label: "BYOK & Settings", icon: Sliders, badge: "KEYS" },
-        { href: "/admin", label: "Admin Panel", icon: ShieldCheck, badge: "USERS" },
+        { href: "/hq", label: "Admin Panel", icon: ShieldCheck, badge: "USERS" },
         { href: "/account", label: "My Account", icon: UserCheck },
       ],
     },

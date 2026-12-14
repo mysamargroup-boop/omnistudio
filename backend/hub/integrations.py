@@ -17,6 +17,10 @@ PROVIDERS = {
                   "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade"),
     "smtp": ("Email (SMTP) for approval mails", ["host", "port", "username", "password", "from_email"],
              ["password"], "https://myaccount.google.com/apppasswords"),
+    "apify": ("Apify (public Instagram profile analysis)", ["api_token"], ["api_token"],
+              "https://console.apify.com/settings/integrations"),
+    "hostinger": ("Hostinger API (VPS plan and usage)", ["api_token"], ["api_token"],
+                  "https://hpanel.hostinger.com/profile/api"),
 }
 
 
@@ -59,7 +63,7 @@ def describe() -> list[dict]:
         config = get_config(key)
         result.append({
             "provider": key, "label": label, "console": console, "configured": is_configured(key),
-            "redirect_uri": None if key == "smtp" else redirect_uri(key),
+            "redirect_uri": redirect_uri(key) if key in ("google", "meta", "linkedin", "microsoft") else None,
             "fields": [{"name": f, "secret": f in secret, "set": bool(config.get(f)),
                         "value": "" if f in secret else config.get(f, "")} for f in fields],
         })

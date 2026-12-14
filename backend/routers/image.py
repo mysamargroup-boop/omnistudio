@@ -769,7 +769,7 @@ async def advanced_edit_endpoint(req: AdvancedEditRequest, request: Request):
 
 @router.get("/models")
 @limiter.limit("60/minute")
-async def list_image_models(request: Request):
+def list_image_models(request: Request):
     try:
         from database import load_settings_into_runtime
         load_settings_into_runtime()

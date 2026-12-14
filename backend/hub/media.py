@@ -12,7 +12,7 @@ from hub.users import sign
 
 MAX_FILE_BYTES = 500 * 1024 * 1024
 MAX_USER_BYTES = 2 * 1024 * 1024 * 1024
-EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov"}
+EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".mp3", ".m4a", ".wav"}
 
 
 class MediaError(Exception):
@@ -22,7 +22,7 @@ class MediaError(Exception):
 def safe_name(name: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9._ -]+", "_", Path(name).name).strip(" .")
     if Path(cleaned).suffix.lower() not in EXTENSIONS:
-        raise MediaError("Only JPG, PNG, WEBP, MP4 and MOV files are supported.")
+        raise MediaError("Only JPG, PNG, WEBP, MP4, MOV, MP3, M4A and WAV files are supported.")
     return cleaned[-120:]
 
 

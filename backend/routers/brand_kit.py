@@ -69,7 +69,7 @@ class CreateBrandRequest(BaseModel):
 
 
 @router.get("")
-async def get_brand_kit():
+def get_brand_kit():
     """Retrieve active brand kit profile and list of all brand profiles from the database."""
     full_state = load_all_brands()
     return {
@@ -82,7 +82,7 @@ async def get_brand_kit():
 
 @router.post("")
 @limiter.limit("30/minute")
-async def update_brand_kit(payload: BrandKitPayload, request: Request):
+def update_brand_kit(payload: BrandKitPayload, request: Request):
     """Save or update a brand profile in the database."""
     try:
         data = payload.model_dump(exclude_unset=True)
@@ -103,7 +103,7 @@ async def update_brand_kit(payload: BrandKitPayload, request: Request):
 
 @router.post("/switch")
 @limiter.limit("30/minute")
-async def switch_brand(req: SwitchBrandRequest, request: Request):
+def switch_brand(req: SwitchBrandRequest, request: Request):
     """Switch the active brand profile in the database."""
     try:
         full_state = switch_active_brand(req.brand_id)
@@ -122,7 +122,7 @@ async def switch_brand(req: SwitchBrandRequest, request: Request):
 
 @router.post("/create")
 @limiter.limit("20/minute")
-async def create_brand(req: CreateBrandRequest, request: Request):
+def create_brand(req: CreateBrandRequest, request: Request):
     """Create a new brand profile in the database."""
     try:
         new_brand = create_brand_profile(name=req.name, tagline=req.tagline or "")
@@ -140,7 +140,7 @@ async def create_brand(req: CreateBrandRequest, request: Request):
 
 @router.delete("/{brand_id}")
 @limiter.limit("20/minute")
-async def delete_brand(brand_id: str, request: Request):
+def delete_brand(brand_id: str, request: Request):
     """Delete a brand profile from the database."""
     try:
         full_state = delete_brand_profile(brand_id)

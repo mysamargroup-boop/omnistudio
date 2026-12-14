@@ -105,7 +105,7 @@ class SaveTemplateRequest(BaseModel):
 # Platforms & Connected Accounts
 # -----------------------------------------------------------------------------
 @router.get("/platforms")
-async def list_platforms():
+def list_platforms():
     """Lists all 15 supported social publishing platforms with connection statuses."""
     connected = {a["platform"]: a for a in db_get_connected_accounts()}
     res = []
@@ -118,16 +118,16 @@ async def list_platforms():
     return {"platforms": res, "total": len(res)}
 
 @router.get("/accounts")
-async def get_accounts():
+def get_accounts():
     accounts = db_get_connected_accounts()
     return {"accounts": accounts, "total": len(accounts)}
 
 @router.post("/accounts/connect")
-async def connect_account(req: ConnectAccountRequest):
+def connect_account(req: ConnectAccountRequest):
     raise HTTPException(status_code=400, detail="Connect accounts from Social Hub (one-click authorisation).")
 
 @router.delete("/accounts/{account_id}")
-async def disconnect_account(account_id: str):
+def disconnect_account(account_id: str):
     ok = db_disconnect_account(account_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Account not found")
@@ -251,7 +251,7 @@ async def execute_creator_mode(req: CreatorModeRequest):
 # Posts: Create, List, Publish, Approve, Recycle
 # -----------------------------------------------------------------------------
 @router.post("/posts")
-async def create_post(req: CreatePostRequest):
+def create_post(req: CreatePostRequest):
     post = db_create_post(
         title=req.title,
         content=req.content,
@@ -268,7 +268,7 @@ async def create_post(req: CreatePostRequest):
     return {"success": True, "post": post}
 
 @router.get("/posts")
-async def list_posts(
+def list_posts(
     status: Optional[str] = Query(None),
     workspace_id: Optional[str] = Query(None),
     platform: Optional[str] = Query(None)
@@ -277,21 +277,21 @@ async def list_posts(
     return {"posts": posts, "total": len(posts)}
 
 @router.get("/posts/{post_id}")
-async def get_single_post(post_id: str):
+def get_single_post(post_id: str):
     post = db_get_post(post_id)
     if not post:
         raise HTTPException(status_code=404, detail="Post not found")
     return {"post": post}
 
 @router.delete("/posts/{post_id}")
-async def delete_single_post(post_id: str):
+def delete_single_post(post_id: str):
     ok = db_delete_post(post_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Post not found")
     return {"success": True, "message": "Post deleted"}
 
 @router.post("/posts/{post_id}/publish-now")
-async def publish_post_now(post_id: str):
+def publish_post_now(post_id: str):
     try:
         updated = db_publish_now(post_id)
         return {"success": True, "post": updated, "message": f"Published to {len(updated['platforms'])} platforms successfully!"}
@@ -299,7 +299,7 @@ async def publish_post_now(post_id: str):
         raise HTTPException(status_code=400, detail=str(e))
 
 @router.post("/posts/{post_id}/approve")
-async def approve_single_post(post_id: str, req: ApprovePostRequest):
+def approve_single_post(post_id: str, req: ApprovePostRequest):
     updated = db_approve_post(post_id, req.approved)
     return {"success": True, "post": updated}
 
@@ -317,17 +317,17 @@ async def recycle_single_post(post_id: str):
 # Calendar, Analytics & Recommendations
 # -----------------------------------------------------------------------------
 @router.get("/calendar")
-async def get_calendar():
+def get_calendar():
     events = get_calendar_events()
     return {"events": events, "total": len(events)}
 
 @router.get("/analytics")
-async def get_analytics():
+def get_analytics():
     summary = get_analytics_summary()
     return {"analytics": summary}
 
 @router.get("/recommendations")
-async def get_recommendations():
+def get_recommendations():
     recs = get_smart_recommendations()
     return {"recommendations": recs}
 
@@ -336,12 +336,12 @@ async def get_recommendations():
 # Templates & Workspaces
 # -----------------------------------------------------------------------------
 @router.get("/templates")
-async def list_templates():
+def list_templates():
     templates = db_list_templates()
     return {"templates": templates}
 
 @router.post("/templates")
-async def save_template(req: SaveTemplateRequest):
+def save_template(req: SaveTemplateRequest):
     tmpl = db_create_template(req.name, req.platforms, req.caption_template, req.hashtag_template)
     return {"success": True, "template": tmpl}
 
@@ -351,12 +351,12 @@ class CreateWorkspaceRequest(BaseModel):
     approval_required: Optional[bool] = False
 
 @router.get("/workspaces")
-async def list_workspaces():
+def list_workspaces():
     workspaces = db_list_workspaces()
     return {"workspaces": workspaces}
 
 @router.post("/workspaces")
-async def create_workspace_endpoint(req: CreateWorkspaceRequest):
+def create_workspace_endpoint(req: CreateWorkspaceRequest):
     ws = db_create_workspace(req.name, req.client_name or "", req.approval_required or False)
     return {"success": True, "workspace": ws}
 
@@ -402,12 +402,12 @@ async def upload_publish_media(file: UploadFile = File(...)):
 # Cron Scheduler Endpoints
 # -----------------------------------------------------------------------------
 @router.get("/cron/status")
-async def get_cron_scheduler_status():
+def get_cron_scheduler_status():
     """Returns the live status of the background auto-publish scheduler."""
     return cron_scheduler.get_status()
 
 @router.post("/cron/run")
-async def run_cron_scheduler_now():
+def run_cron_scheduler_now():
     """Manually triggers execution of all due scheduled posts immediately."""
     executed = cron_scheduler.run_due_posts()
     return {
@@ -421,7 +421,7 @@ async def run_cron_scheduler_now():
 # Social Media BYOK API Status & Readiness Endpoints
 # -----------------------------------------------------------------------------
 @router.get("/social-keys/status")
-async def get_social_keys_status():
+def get_social_keys_status():
     """Returns the configuration readiness of all supported social media networks."""
     from services.social_api_client import get_platform_key_details
     details = get_platform_key_details()
@@ -433,7 +433,7 @@ async def get_social_keys_status():
     }
 
 @router.post("/social-keys/test/{platform}")
-async def test_social_platform_api(platform: str):
+def test_social_platform_api(platform: str):
     """Verifies whether required API keys are configured and ready for the platform."""
     from services.social_api_client import test_platform_readiness
     result = test_platform_readiness(platform)

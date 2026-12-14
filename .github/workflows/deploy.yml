@@ -82,7 +82,8 @@ jobs:
             
             echo "Ensuring host output directories exist with full permissions..."
             mkdir -p /home/omnistudio/backend/outputs/images /home/omnistudio/backend/outputs/videos /home/omnistudio/backend/outputs/audio /home/omnistudio/backend/outputs/final /home/omnistudio/backend/outputs/trash
-            chmod -R 777 /home/omnistudio/backend/outputs || true
+            # the container runs as uid 999; nobody else needs the database or backups
+            chown -R 999:999 /home/omnistudio/backend/outputs && chmod -R u=rwX,g=rX,o= /home/omnistudio/backend/outputs || true
 
             echo "Starting OmniStudio containers with force-recreate..."
             docker compose up -d --remove-orphans --force-recreate
