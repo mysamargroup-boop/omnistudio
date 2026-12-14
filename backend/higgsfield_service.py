@@ -44,6 +44,9 @@ def _cli(*args: str, timeout: int = 40) -> tuple[bool, str]:
 def status() -> dict:
     if not shutil.which("higgsfield"):
         return {"installed": False, "connected": False, "detail": "Higgsfield CLI is not installed."}
+    # without a token the CLI complains about workspaces, which only confuses; its output is never shown
+    if not _cli("auth", "token")[0]:
+        return {"installed": True, "connected": False, "detail": "Not signed in yet."}
     ok, output = _cli("account", "status")
     spaces = []
     if not ok and "workspace" in output.lower():
