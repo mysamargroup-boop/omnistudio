@@ -94,3 +94,12 @@ def test_higgsfield_selects_a_workspace_after_sign_in(monkeypatch):
     monkeypatch.setattr(higgsfield_service, "_cli", cli)
     monkeypatch.setattr(higgsfield_service.shutil, "which", lambda name: "higgsfield")
     assert higgsfield_service.status()["connected"] and chosen == ["ws_1"]
+
+
+def test_openai_sizes_match_the_model():
+    from services.openai_service import openai_size
+
+    assert openai_size("gpt-image-1-mini", "1792x1024") == "1536x1024"
+    assert openai_size("gpt-image-2", "1024x1792") == "1024x1536"
+    assert openai_size("dall-e-3", "1792x1024") == "1792x1024"
+    assert openai_size("dall-e-2", "1792x1024") == "1024x1024"

@@ -88,6 +88,15 @@ async def generate_openai_chat(
 
     return {"success": False, "error": str(last_error)}
 
+def openai_size(model: str, size: str) -> str:
+    """Each model family takes its own sizes; the result is cropped to the exact ratio afterwards."""
+    if model == "dall-e-2":
+        return "1024x1024"
+    if model.startswith("dall-e"):
+        return size
+    return {"1792x1024": "1536x1024", "1024x1792": "1024x1536"}.get(size, size)
+
+
 async def generate_openai_image(
     prompt: str,
     model: str = "dall-e-3",
@@ -139,7 +148,7 @@ async def generate_openai_image(
                     "model": candidate,
                     "prompt": prompt,
                     "n": 1,
-                    "size": target_size,
+                    "size": openai_size(candidate, target_size),
                 }
                 if candidate.startswith("gpt-image") or candidate == "chatgpt-image-latest":
                     # gpt-image models support quality: 'high', 'medium', 'low', 'auto'
@@ -155,12 +164,13 @@ async def generate_openai_image(
             except Exception as candidate_err:
                 last_error = candidate_err
                 err_str = str(candidate_err).lower()
-                if any(x in err_str for x in ["does not exist", "unknown_parameter", "not found", "unrecognized", "invalid_model", "model"]):
+                if any(x in err_str for x in ["does not exist", "not found", "invalid_model", "model_not_found", "must be verified"]):
                     logger.warning("OpenAI model '%s' unavailable, falling back to next candidate: %s", candidate, candidate_err)
                     continue
                 else:
+                    # a different model will not fix this, and it may cost more than the one chosen
                     logger.warning("OpenAI model '%s' error: %s", candidate, candidate_err)
-                    continue
+                    break
                     
         if not response:
             raise last_error or Exception("No compatible OpenAI image model found.")

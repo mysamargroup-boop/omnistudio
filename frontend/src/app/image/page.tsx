@@ -1973,7 +1973,7 @@ export default function ImageStudioPage() {
                 </div>
 
                 {/* Floating Actions on Canvas Bottom (Edit Image, Copy Prompt, Download Master) */}
-                <div className="absolute bottom-4 right-4 z-20 flex items-center gap-2 opacity-95 group-hover:opacity-100 transition-opacity">
+                <div className="absolute bottom-4 left-4 right-4 z-20 flex flex-wrap items-center justify-end gap-2 opacity-95 group-hover:opacity-100 transition-opacity">
                   <button
                     type="button"
                     onClick={() => {
