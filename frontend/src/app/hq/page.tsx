@@ -7,6 +7,7 @@ import { Button, Card, Notice, PasswordInput, Tabs, inputClass, useAction } from
 import Activity from "@/components/hub/Activity";
 import AdminUsers from "@/components/hub/AdminUsers";
 import HiggsfieldPanel from "@/components/hub/HiggsfieldPanel";
+import SetupGuide from "@/components/hub/SetupGuide";
 import { AdminSignIn, Backups, LiveModels, ServerKeys, ServerUsage } from "@/components/hub/AdminSections";
 import Link from "next/link";
 
@@ -58,7 +59,7 @@ export default function HqPage() {
 }
 
 function Panel() {
-  const [tab, setTab] = useState<"users" | "keys" | "integrations" | "server" | "backups" | "higgsfield" | "activity">("users");
+  const [tab, setTab] = useState<"setup" | "users" | "keys" | "integrations" | "server" | "backups" | "higgsfield" | "activity">("users");
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [adminEmail, setAdminEmail] = useState("");
   const [values, setValues] = useState<Record<string, Record<string, string>>>({});
@@ -77,12 +78,13 @@ function Panel() {
   return (
     <div className="space-y-4 max-w-6xl w-full mx-auto">
       <h1 className="text-lg font-extrabold text-zinc-900 dark:text-white">Admin</h1>
-      <Tabs tabs={[["users", "Users"], ["keys", "AI keys"], ["integrations", "Integrations"], ["server", "Server & storage"],
+      <Tabs tabs={[["users", "Users"], ["setup", "Setup"], ["keys", "AI keys"], ["integrations", "Integrations"], ["server", "Server & storage"],
         ["backups", "Backups"], ["higgsfield", "Higgsfield CLI"], ["activity", "Activity"]]}
         active={tab} onChange={(t) => { setTab(t); setMessage(null); }} />
       <Notice message={message} />
 
       {tab === "users" && <AdminUsers />}
+      {tab === "setup" && <SetupGuide onOpen={setTab} />}
 
       {tab === "integrations" && integrations.map((item) => (
         <Card key={item.provider} title={`${item.label}${item.configured ? " ✓" : ""}`}

@@ -20,7 +20,7 @@ const ROUTES: [string, string][] = [
 ];
 
 // /hq has its own admin sign-in and checks the role itself.
-export const PUBLIC_ROUTES = ["/login", "/hq", "/privacy", "/terms", "/reset"];
+export const PUBLIC_ROUTES = ["/login", "/hq", "/privacy", "/terms", "/reset", "/about"];
 
 export function routePermission(path: string): string {
   const match = ROUTES.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`));

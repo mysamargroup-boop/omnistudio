@@ -2,6 +2,7 @@
 import json
 import secrets
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -210,6 +211,21 @@ def audit_trail():
     events = rows("SELECT a.actor, a.action, a.target, a.created_at, u.email AS target_email, u.name AS target_name "
                   "FROM audit_events a LEFT JOIN users u ON u.id = a.target ORDER BY a.id DESC LIMIT 300")
     return {"events": events}
+
+
+@router.get("/setup")
+def setup_status():
+    """What is connected, and the exact addresses each developer console asks for."""
+    site = public_url().rstrip("/")
+    host = urlparse(site).hostname or ""
+    apps = integrations.describe()
+    return {
+        "urls": {"Home page": f"{site}/about", "Privacy policy": f"{site}/privacy", "Terms of service": f"{site}/terms",
+                 "Data deletion": f"{site}/privacy#data-deletion",
+                 "Authorized domain": ".".join(host.split(".")[-2:])},
+        "apps": [{"provider": a["provider"], "label": a["label"], "configured": a["configured"],
+                  "redirect_uri": a["redirect_uri"], "console": a["console"]} for a in apps],
+    }
 
 
 @router.get("/models")

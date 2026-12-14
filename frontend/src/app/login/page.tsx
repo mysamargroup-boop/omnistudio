@@ -129,7 +129,7 @@ export default function LoginPage() {
           <p className="text-[11px] text-zinc-500 text-center">The admin must approve new accounts before they can sign in.</p>
         )}
         <p className="text-[11px] text-zinc-500 text-center">
-          <Link href="/privacy" className="underline">Privacy</Link> · <Link href="/terms" className="underline">Terms</Link>
+          <Link href="/about" className="underline">About</Link> · <Link href="/privacy" className="underline">Privacy</Link> · <Link href="/terms" className="underline">Terms</Link>
         </p>
       </div>
     </div>

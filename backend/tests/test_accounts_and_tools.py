@@ -103,3 +103,13 @@ def test_openai_sizes_match_the_model():
     assert openai_size("gpt-image-2", "1024x1792") == "1024x1536"
     assert openai_size("dall-e-3", "1792x1024") == "1792x1024"
     assert openai_size("dall-e-2", "1792x1024") == "1024x1024"
+
+
+def test_setup_guide_is_admin_only_and_lists_console_addresses(client):
+    admin = make_admin(client)
+    _, member = make_member(client, admin)
+    assert client.get("/api/admin/setup", headers=member).status_code == 403
+    data = client.get("/api/admin/setup", headers=admin).json()
+    assert data["urls"]["Privacy policy"].endswith("/privacy")
+    google = next(a for a in data["apps"] if a["provider"] == "google")
+    assert google["redirect_uri"].endswith("/api/oauth/callback/google") and "client_secret" not in str(data)
