@@ -82,6 +82,8 @@ def test_higgsfield_selects_a_workspace_after_sign_in(monkeypatch):
     chosen = []
 
     def cli(*args, timeout=40):
+        if args[:2] == ("auth", "token"):
+            return True, "token"
         if args[:2] == ("account", "status"):
             return (True, "plan: pro") if chosen else (False, "Error: No workspace selected.")
         if args[:2] == ("workspace", "list"):
