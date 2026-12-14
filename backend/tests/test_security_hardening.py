@@ -20,7 +20,7 @@ def test_client_ip_ignores_spoofed_headers():
 
 def test_api_docs_are_off_and_cors_is_narrow():
     client = TestClient(app)
-    for path in ("/docs", "/redoc", "/openapi.json"):
+    for path in ("/docs", "/redoc", "/openapi.json", "/api/openapi.json"):
         assert client.get(path).status_code in (401, 404), path
     allowed = lambda origin: client.get("/api/health", headers={"Origin": origin}).headers.get("access-control-allow-origin")
     assert allowed("https://vid.flairloop.com") == "https://vid.flairloop.com"

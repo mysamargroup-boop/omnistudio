@@ -253,9 +253,10 @@ def api_redoc_redirect():
     from fastapi.responses import RedirectResponse
     return RedirectResponse(url="/redoc")
 
-@app.get("/api/openapi.json", include_in_schema=False)
-def api_openapi_proxy():
-    return app.openapi()
+if settings.ENABLE_API_DOCS:
+    @app.get("/api/openapi.json", include_in_schema=False)
+    def api_openapi_proxy():
+        return app.openapi()
 
 @app.get("/api/health")
 @app.get("/health")
