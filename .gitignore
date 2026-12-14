@@ -73,3 +73,6 @@ yarn-error.log*
 
 # Local credential notes - never commit
 *.local.txt
+
+# cloud service account keys: never commit
+servicekey*.json

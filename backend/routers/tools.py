@@ -70,6 +70,23 @@ def put_ai_key(provider: str, payload: KeyRequest, user: dict = Depends(current_
     return {"success": True}
 
 
+class ModelRequest(BaseModel):
+    model: str = Field(default="", max_length=200, pattern=r"^[A-Za-z0-9._:/-]*$")
+
+
+@ai_router.get("/models/{provider}")
+def ai_models(provider: str, user: dict = Depends(current_user)):
+    if provider not in ai.PROVIDERS:
+        raise HTTPException(status_code=404, detail="Unknown provider")
+    return {"models": _ai(lambda: ai.models_for(user, provider))}
+
+
+@ai_router.put("/model/{provider}")
+def choose_model(provider: str, payload: ModelRequest, user: dict = Depends(current_user)):
+    ai.set_model(user["user_id"], provider, payload.model)
+    return {"success": True}
+
+
 @ai_router.delete("/keys/{provider}")
 def remove_ai_key(provider: str, user: dict = Depends(current_user)):
     ai.delete_key(user["user_id"], provider)

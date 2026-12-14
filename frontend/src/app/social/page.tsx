@@ -7,7 +7,7 @@ import CloudBrowser from "@/components/hub/CloudBrowser";
 import Composer, { Draft, draftFromPost, emptyDraft } from "@/components/hub/Composer";
 import { Calendar, Queue } from "@/components/hub/Planner";
 import AiKeys from "@/components/hub/AiKeys";
-import { Button, Card, Notice, Tabs, inputClass, useAction } from "@/components/hub/ui";
+import { Button, Card, Notice, Tabs, inputClass, useAction, Select, PasswordInput } from "@/components/hub/ui";
 import { Connection, Media, Post, Snippet } from "@/components/hub/types";
 
 interface Rule { id: string; name: string; every_hours: number; enabled: number; last_result: string | null; targets: string[] }
@@ -127,10 +127,10 @@ export default function SocialHubPage() {
   );
 
   const cloudPicker = (
-    <select aria-label="Storage to import from" className={inputClass} value={source} onChange={(e) => setSource(e.target.value)}>
+    <Select aria-label="Storage to import from" className={inputClass} value={source} onChange={(e) => setSource(e.target.value)}>
       <option value="">Choose a connected drive...</option>
       {clouds.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-    </select>
+    </Select>
   );
 
   const connectionList = (list: Connection[]) =>
@@ -186,7 +186,9 @@ export default function SocialHubPage() {
                   }, "Storage connected."); }}>
                   {([["name", "Label"], ["bucket", "Bucket"], ["access_key", "Access key"], ["secret_key", "Secret key"],
                     ["region", "Region (optional)"], ["endpoint", "Endpoint https://... (R2, Wasabi)"]] as const).map(([key, label]) => (
-                    <input aria-label={label} key={key} className={inputClass} placeholder={label} type={key === "secret_key" ? "password" : "text"}
+                    key === "secret_key" ? <PasswordInput aria-label={label} key={key} placeholder={label}
+                      required={["bucket", "access_key", "secret_key"].includes(key)} autoComplete="off"
+                      value={s3[key]} onChange={(e) => setS3({ ...s3, [key]: e.target.value })} /> : <input aria-label={label} key={key} className={inputClass} placeholder={label} type="text"
                       required={["bucket", "access_key", "secret_key"].includes(key)} autoComplete="off"
                       value={s3[key]} onChange={(e) => setS3({ ...s3, [key]: e.target.value })} />
                   ))}

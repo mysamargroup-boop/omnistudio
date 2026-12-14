@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError, request, setToken } from "@/lib/session";
 import OmniLogo from "@/components/ui/OmniLogo";
-import { Button, Notice, Tabs, inputClass, useAction } from "@/components/hub/ui";
+import { Button, Notice, Tabs, inputClass, useAction, PasswordInput } from "@/components/hub/ui";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,6 +16,13 @@ export default function LoginPage() {
   const [needsCode, setNeedsCode] = useState(false);
   const [google, setGoogle] = useState(false);
   const { message, setMessage, busy, run } = useAction();
+  const forgot = () => {
+    if (!form.email) return setMessage({ text: "Type your email above, then press Forgot password.", error: true });
+    let reply = "";
+    run(async () => {
+      reply = (await request<{ message: string }>("/api/auth/forgot", "POST", { email: form.email })).message;
+    }).then((ok) => ok && setMessage({ text: reply }));
+  };
 
   useEffect(() => {
     if (!loading && isAuthenticated) router.replace(can("studio.*") ? "/" : "/social");
@@ -96,9 +103,9 @@ export default function LoginPage() {
             <input aria-label="Your name" className={inputClass} placeholder="Your name" required autoComplete="name" {...field("name")} />
           )}
           <input aria-label="Email" className={inputClass} type="email" placeholder="Email" required autoComplete="email" {...field("email")} />
-          <input aria-label={mode === "register" ? "Password (at least 10 characters)" : "Password"}
-            className={inputClass}
-            type="password"
+          <PasswordInput aria-label={mode === "register" ? "Password (at least 10 characters)" : "Password"}
+           
+           
             placeholder={mode === "register" ? "Password (at least 10 characters)" : "Password"}
             required
             minLength={mode === "register" ? 10 : undefined}
@@ -112,6 +119,11 @@ export default function LoginPage() {
             {busy ? "Please wait..." : mode === "signin" ? "Sign in" : "Request account"}
           </Button>
         </form>
+        {mode === "signin" && (
+          <button type="button" className="block mx-auto text-xs text-zinc-500 underline cursor-pointer" disabled={busy} onClick={forgot}>
+            Forgot password?
+          </button>
+        )}
         <Notice message={message} />
         {mode === "register" && (
           <p className="text-[11px] text-zinc-500 text-center">The admin must approve new accounts before they can sign in.</p>

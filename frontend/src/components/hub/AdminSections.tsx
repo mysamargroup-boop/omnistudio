@@ -5,7 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { getApiBase } from "@/lib/api";
 import { getToken, request } from "@/lib/session";
 import OmniLogo from "@/components/ui/OmniLogo";
-import { Button, Card, Notice, inputClass, useAction } from "@/components/hub/ui";
+import { Button, Card, Notice, inputClass, useAction, Select, PasswordInput } from "@/components/hub/ui";
 
 /** Sign-in for /hq, plus the one-time creation of the first admin. */
 export function AdminSignIn() {
@@ -33,13 +33,22 @@ export function AdminSignIn() {
         </div>
         {setup && <input aria-label="Your name" className={inputClass} placeholder="Your name" required {...field("name")} />}
         <input aria-label="Admin email" className={inputClass} type="email" placeholder="Admin email" required autoComplete="email" {...field("email")} />
-        <input aria-label="Password" className={inputClass} type="password" placeholder="Password" required minLength={setup ? 10 : undefined}
+        <PasswordInput aria-label="Password" placeholder="Password" required minLength={setup ? 10 : undefined}
           autoComplete={setup ? "new-password" : "current-password"} {...field("password")} />
-        {setup && <input aria-label="Server setup code" className={inputClass} type="password" placeholder="Server setup code" required {...field("setup_code")} />}
+        {setup && <PasswordInput aria-label="Server setup code" placeholder="Server setup code" required {...field("setup_code")} />}
         <Button type="submit" variant="primary" className="w-full py-2.5" disabled={busy}>
           {setup ? "Create admin account" : "Sign in"}
         </Button>
         <Notice message={message} />
+        {!setup && (
+          <button type="button" className="block mx-auto text-[11px] text-zinc-500 underline cursor-pointer" disabled={busy} onClick={() => {
+            if (!form.email) return setMessage({ text: "Type your email above, then press Forgot password.", error: true });
+            let reply = "";
+            run(async () => {
+              reply = (await request<{ message: string }>("/api/auth/forgot", "POST", { email: form.email })).message;
+            }).then((ok) => ok && setMessage({ text: reply }));
+          }}>Forgot password?</button>
+        )}
         <button type="button" className="block mx-auto text-[11px] text-zinc-500 underline cursor-pointer" onClick={() => setSetup(!setup)}>
           {setup ? "I already have an admin account" : "First time: create the admin account"}
         </button>
@@ -71,8 +80,10 @@ export function ServerKeys() {
           <p className="text-xs"><b>{k.label}</b> {k.masked && <span className="text-zinc-500">{k.masked}</span>}{" · "}
             <a className="underline" href={k.get_key} target="_blank" rel="noreferrer">get a key</a></p>
           <div className="flex flex-wrap gap-2">
-            <input aria-label="New key" className={`${inputClass} !w-72`} type="password" autoComplete="off" placeholder="New key"
-              value={values[k.name] ?? ""} onChange={(e) => setValues({ ...values, [k.name]: e.target.value })} />
+            <div className="w-72 max-w-full">
+              <PasswordInput aria-label="New key" autoComplete="off" placeholder="New key"
+                value={values[k.name] ?? ""} onChange={(e) => setValues({ ...values, [k.name]: e.target.value })} />
+            </div>
             <Button variant="primary" disabled={busy || !values[k.name]} onClick={() => run(async () => {
               await request(`/api/admin/keys/${k.name}`, "PUT", { value: values[k.name] });
               setValues({ ...values, [k.name]: "" });
@@ -164,9 +175,9 @@ export function ServerUsage() {
       )}
       <Card title="Hostinger VPS" hint={host?.configured === false ? "Add a Hostinger API token in Integrations to see your plan and history." : "From the Hostinger API."}>
         {host?.configured && (
-          <select aria-label="Usage period" className={`${inputClass} !w-auto`} value={period} onChange={(e) => setPeriod(e.target.value)}>
+          <Select aria-label="Usage period" className={`${inputClass} !w-auto`} value={period} onChange={(e) => setPeriod(e.target.value)}>
             <option value="daily">Last day</option><option value="weekly">Last week</option><option value="monthly">Last month</option>
-          </select>
+          </Select>
         )}
         {host?.machines?.map((m) => (
           <div key={m.id} className="rounded-xl border border-zinc-200 dark:border-white/10 p-3 text-xs space-y-1">
@@ -201,13 +212,13 @@ export function Backups() {
         Back up now
       </Button>
       <label className="block text-xs text-zinc-500">Also copy each backup to your own S3 storage (safer: survives a server failure)
-        <select aria-label="Off-site backup storage" className={inputClass} value={offsite} onChange={(e) => run(async () => {
+        <Select aria-label="Off-site backup storage" className={inputClass} value={offsite} onChange={(e) => run(async () => {
           await request("/api/admin/backups-offsite", "PUT", { connection_id: e.target.value });
           await load();
         }, "Saved.")}>
           <option value="">No off-site copy</option>
           {buckets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
+        </Select>
       </label>
       {!buckets.length && <p className="text-[11px] text-zinc-500">Connect S3 compatible storage in Social Hub → Accounts to enable this.</p>}
       {backups.map((b) => (
@@ -224,6 +235,29 @@ export function Backups() {
             });
           }}>Download</a>
         </div>
+      ))}
+    </Card>
+  );
+}
+
+interface ProviderModels { provider: string; models: string[]; error?: string }
+
+export function LiveModels() {
+  const [providers, setProviders] = useState<ProviderModels[] | null>(null);
+  const { message, busy, run } = useAction();
+  return (
+    <Card title="Available models" hint="Asked from each provider right now, so newly released models show up without an update.">
+      <Notice message={message} />
+      <Button disabled={busy} onClick={() => run(async () => setProviders((await request<{ providers: ProviderModels[] }>("/api/admin/models")).providers))}>
+        {busy ? "Loading..." : "Fetch latest models"}
+      </Button>
+      {providers?.length === 0 && <p className="text-xs text-zinc-500">Add a Gemini or OpenAI key, or sign in to Higgsfield, first.</p>}
+      {providers?.map((p) => (
+        <details key={p.provider} className="text-xs">
+          <summary className="cursor-pointer font-bold capitalize">{p.provider} · {p.models.length} models</summary>
+          {p.error && <p className="pt-1 text-rose-500">{p.error}</p>}
+          <p className="pt-2 font-mono text-[11px] leading-6 break-words">{p.models.join(", ")}</p>
+        </details>
       ))}
     </Card>
   );

@@ -4,16 +4,18 @@ import secrets
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from auth import require_admin_token
 from config import settings
-from hub import higgsfield, integrations
+from hub import ai, higgsfield, integrations
 from hub.db import audit, rows, run
+from hub.integrations import public_url
 from hub.mailer import send_mail
 from hub.permissions import GRANTABLE, ROLES
-from hub.users import get_user, hash_password, is_primary_admin, list_users, public_user
-from routers.auth import send_activation, set_status
+from hub.users import (EMAIL_RE, create_user, get_user, get_user_by_email, hash_password, is_primary_admin,
+                       list_users, public_user)
+from routers.auth import MIN_PASSWORD, send_activation, set_status
 
 router = APIRouter(prefix="/api/admin", tags=["Administration"])
 
@@ -23,6 +25,13 @@ class UserUpdate(BaseModel):
     status: str | None = None
     permissions: list[str] | None = None
     reset_permissions: bool = False
+
+
+class NewUser(BaseModel):
+    email: str = Field(max_length=200)
+    name: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=MIN_PASSWORD, max_length=200)
+    role: str = "member"
 
 
 def _target(user_id: str, admin: dict) -> dict:
@@ -39,6 +48,24 @@ def _target(user_id: str, admin: dict) -> dict:
 @router.get("/users")
 def users(admin: dict = Depends(require_admin_token)):
     return {"users": list_users(), "roles": ROLES, "permissions": GRANTABLE}
+
+
+@router.post("/users")
+def add_user(payload: NewUser, admin: dict = Depends(require_admin_token)):
+    """The admin creates an account directly: already approved, any role."""
+    email = payload.email.strip().lower()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    if payload.role not in ROLES:
+        raise HTTPException(status_code=400, detail="Unknown role")
+    if get_user_by_email(email):
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+    user = create_user(email, payload.name, payload.password, role=payload.role, status="active")
+    audit(admin.get("email") or "service", f"user.created.{payload.role}", user["id"])
+    sent, _ = send_mail(email, "Your OmniStudio account",
+                        f"An account was created for you. Sign in at {public_url()}/login with this email and the "
+                        "password your admin gives you, then change it under My account.")
+    return {"user": public_user(user), "emailed": sent}
 
 
 @router.patch("/users/{user_id}")
@@ -143,6 +170,35 @@ def test_email():
     return {"success": True, "sent_to": settings.ADMIN_EMAIL}
 
 
+class CallbackRequest(BaseModel):
+    url: str = Field(max_length=4000)
+
+
+def _higgs(reply: dict) -> dict:
+    if reply.get("error"):
+        raise HTTPException(status_code=400, detail=reply["error"])
+    return reply
+
+
+@router.post("/higgsfield/login")
+def higgsfield_login(admin: dict = Depends(require_admin_token)):
+    return _higgs(higgsfield.login_start())
+
+
+@router.post("/higgsfield/callback")
+def higgsfield_callback(payload: CallbackRequest, admin: dict = Depends(require_admin_token)):
+    reply = _higgs(higgsfield.login_finish(payload.url))
+    audit(admin.get("email") or "service", "higgsfield.login", "")
+    return reply
+
+
+@router.post("/higgsfield/logout")
+def higgsfield_logout(admin: dict = Depends(require_admin_token)):
+    reply = higgsfield.logout()
+    audit(admin.get("email") or "service", "higgsfield.logout", "")
+    return reply
+
+
 @router.get("/higgsfield")
 def higgsfield_status():
     return higgsfield.status()
@@ -150,4 +206,24 @@ def higgsfield_status():
 
 @router.get("/audit")
 def audit_trail():
-    return {"events": rows("SELECT actor, action, target, created_at FROM audit_events ORDER BY id DESC LIMIT 200")}
+    # show people, not internal ids
+    events = rows("SELECT a.actor, a.action, a.target, a.created_at, u.email AS target_email, u.name AS target_name "
+                  "FROM audit_events a LEFT JOIN users u ON u.id = a.target ORDER BY a.id DESC LIMIT 300")
+    return {"events": events}
+
+
+@router.get("/models")
+def live_models():
+    """What the providers offer today with the server's keys, so new models are visible at once."""
+    result = []
+    for provider, key in (("gemini", settings.GEMINI_API_KEY), ("openai", settings.OPENAI_API_KEY)):
+        if not key:
+            continue
+        try:
+            result.append({"provider": provider, "models": ai.list_models(provider, key)})
+        except ai.AIError as exc:
+            result.append({"provider": provider, "models": [], "error": str(exc)})
+    higgs = higgsfield.models()
+    if higgs:
+        result.append({"provider": "higgsfield", "models": higgs})
+    return {"providers": result}

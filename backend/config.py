@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     ADMIN_EMAIL: str = "mysamargroup@gmail.com"
     ADMIN_SETUP_CODE: str = ""
     PUBLIC_URL: str = "https://vid.flairloop.com"
+    HIGGSFIELD_URL: str = "http://omni-higgsfield:8090"  # the CLI runs in its own container
     ENABLE_API_DOCS: bool = False  # /docs and /openapi.json describe every route; keep off in production
     BACKEND_API_TOKEN: str = ""
     ADMIN_API_TOKEN: str = ""

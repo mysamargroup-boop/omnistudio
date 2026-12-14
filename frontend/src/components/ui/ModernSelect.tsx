@@ -25,6 +25,7 @@ interface ModernSelectProps {
   searchable?: boolean;
   size?: "sm" | "md" | "lg";
   openDirection?: "up" | "down";
+  ariaLabel?: string;
 }
 
 export default function ModernSelect({
@@ -40,6 +41,7 @@ export default function ModernSelect({
   searchable = false,
   size = "md",
   openDirection = "down",
+  ariaLabel,
 }: ModernSelectProps) {
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -62,6 +64,14 @@ export default function ModernSelect({
     return () => {
       document.removeEventListener("mousedown", handleOutsideClick);
     };
+  }, [open]);
+
+  // Escape closes the list
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
   // Focus search input on open
@@ -104,6 +114,9 @@ export default function ModernSelect({
         type="button"
         disabled={disabled}
         onClick={() => setOpen(!open)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel ? `${ariaLabel}: ${selectedOption?.label ?? placeholder}` : undefined}
         className={cn(
           "w-full flex items-center justify-between gap-2 border text-left font-medium transition-all duration-150 cursor-pointer shadow-2xs outline-hidden",
           "bg-white dark:bg-[#15151c] text-zinc-900 dark:text-zinc-100",
@@ -164,7 +177,7 @@ export default function ModernSelect({
           )}
 
           {/* Options List */}
-          <div className="max-h-60 overflow-y-auto overscroll-contain space-y-0.5 custom-scrollbar pr-0.5">
+          <div role="listbox" className="max-h-60 overflow-y-auto overscroll-contain space-y-0.5 custom-scrollbar pr-0.5">
             {filteredOptions.length === 0 ? (
               <div className="px-3 py-4 text-center text-xs text-zinc-400 font-mono">
                 No matching options
@@ -177,6 +190,8 @@ export default function ModernSelect({
                   <button
                     key={opt.value}
                     type="button"
+                    role="option"
+                    aria-selected={isSelected}
                     onClick={() => {
                       onChange(opt.value);
                       setOpen(false);

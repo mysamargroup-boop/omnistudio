@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { request } from "@/lib/session";
 import MediaPicker from "@/components/hub/MediaPicker";
-import { Button, Card, inputClass } from "@/components/hub/ui";
+import { Button, Card, inputClass, Select } from "@/components/hub/ui";
 import { Connection, Media, Post, browserZone } from "@/components/hub/types";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -86,10 +86,10 @@ export function Queue({ connections, media, run, busy, reloadMedia, onScheduled 
     <>
       <Card title="Posting times" hint={`Posts added to the queue take the next free time (${zone}).`}>
         <div className="flex flex-wrap gap-2">
-          <select aria-label="Day" className={`${inputClass} !w-auto`} value={day} onChange={(e) => setDay(e.target.value)}>
+          <Select aria-label="Day" className={`${inputClass} !w-auto`} value={day} onChange={(e) => setDay(e.target.value)}>
             <option value="all">Every day</option>
             {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
-          </select>
+          </Select>
           <input aria-label="Time" type="time" className={`${inputClass} !w-auto`} value={time} onChange={(e) => setTime(e.target.value)} />
           <Button variant="primary" disabled={busy} onClick={add}>Add time</Button>
         </div>

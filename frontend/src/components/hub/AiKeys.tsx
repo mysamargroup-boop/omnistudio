@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { request } from "@/lib/session";
-import { Button, Card, Notice, inputClass, useAction } from "@/components/hub/ui";
+import { Button, Card, Notice, inputClass, useAction, PasswordInput, Select } from "@/components/hub/ui";
 
 interface Provider { id: string; label: string; default_model: string; get_key: string; saved: boolean; model: string }
 
@@ -11,6 +11,7 @@ export default function AiKeys() {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [values, setValues] = useState<Record<string, { key?: string; model?: string }>>({});
   const { message, busy, run } = useAction();
+  const [models, setModels] = useState<Record<string, string[]>>({});
 
   const load = useCallback(async () => setProviders((await request<{ providers: Provider[] }>("/api/ai/keys")).providers), []);
   useEffect(() => { run(load); }, [run, load]);
@@ -25,10 +26,20 @@ export default function AiKeys() {
             <a className="underline" href={p.get_key} target="_blank" rel="noreferrer">get a key</a>
           </p>
           <div className="grid sm:grid-cols-2 gap-2">
-            <input aria-label="Paste API key" className={inputClass} type="password" autoComplete="off" placeholder="Paste API key"
+            <PasswordInput aria-label="Paste API key" autoComplete="off" placeholder="Paste API key"
               value={values[p.id]?.key ?? ""} onChange={(e) => setValues({ ...values, [p.id]: { ...values[p.id], key: e.target.value } })} />
-            <input aria-label={`Model (default ${p.default_model})`} className={inputClass} placeholder={`Model (default ${p.default_model})`}
-              value={values[p.id]?.model ?? p.model} onChange={(e) => setValues({ ...values, [p.id]: { ...values[p.id], model: e.target.value } })} />
+            {models[p.id] ? (
+              <Select aria-label={`Model for ${p.label}`} value={p.model} onChange={(e) => run(async () => {
+                await request(`/api/ai/model/${p.id}`, "PUT", { model: e.target.value });
+                await load();
+              }, "Model changed.")}>
+                <option value="">{`Default (${p.default_model})`}</option>
+                {models[p.id].map((m) => <option key={m} value={m}>{m}</option>)}
+              </Select>
+            ) : (
+              <input aria-label={`Model (default ${p.default_model})`} className={inputClass} placeholder={`Model (default ${p.default_model})`}
+                value={values[p.id]?.model ?? p.model} onChange={(e) => setValues({ ...values, [p.id]: { ...values[p.id], model: e.target.value } })} />
+            )}
           </div>
           <div className="flex gap-2">
             <Button variant="primary" disabled={busy || !values[p.id]?.key} onClick={() => run(async () => {
@@ -36,6 +47,12 @@ export default function AiKeys() {
               setValues({ ...values, [p.id]: {} });
               await load();
             }, "Key checked and saved.")}>Test and save</Button>
+            {p.saved && (
+              <Button disabled={busy} onClick={() => run(async () => {
+                const data = await request<{ models: string[] }>(`/api/ai/models/${p.id}`);
+                setModels((m) => ({ ...m, [p.id]: data.models }));
+              }, "Latest models loaded.")}>Latest models</Button>
+            )}
             {p.saved && (
               <Button variant="danger" onClick={() => run(async () => { await request(`/api/ai/keys/${p.id}`, "DELETE"); await load(); }, "Removed.")}>
                 Remove

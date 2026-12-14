@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import { Eye, EyeOff } from "lucide-react";
+import ModernSelect from "@/components/ui/ModernSelect";
 import { cn } from "@/lib/utils";
 
 export const inputClass =
@@ -92,4 +94,48 @@ export function useAction() {
     }
   }, []);
   return { message, setMessage, busy, run };
+}
+
+const optionText = (node: React.ReactNode): string =>
+  React.Children.toArray(node).map((part) => (typeof part === "string" || typeof part === "number" ? String(part) : "")).join("");
+
+/** Same children and onChange shape as <select>, drawn as the studio's own dropdown. */
+export function Select({ value, onChange, children, className, disabled, "aria-label": ariaLabel }: {
+  value: string;
+  onChange: (e: { target: { value: string } }) => void;
+  children: React.ReactNode;
+  className?: string;
+  disabled?: boolean;
+  "aria-label"?: string;
+}) {
+  const options = React.Children.toArray(children).filter(React.isValidElement).map((child) => {
+    const props = child.props as { value?: string | number; children?: React.ReactNode };
+    return { value: String(props.value ?? optionText(props.children)), label: optionText(props.children) };
+  });
+  const compact = className?.includes("!w-auto");
+  return (
+    <ModernSelect
+      size="lg"
+      value={value}
+      options={options}
+      disabled={disabled}
+      ariaLabel={ariaLabel}
+      onChange={(next) => onChange({ target: { value: next } })}
+      className={compact ? "!w-auto min-w-40" : undefined}
+      popoverClassName="min-w-52"
+    />
+  );
+}
+
+export function PasswordInput({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
+  const [shown, setShown] = React.useState(false);
+  return (
+    <span className="relative block w-full">
+      <input {...props} type={shown ? "text" : "password"} className={cn(inputClass, className, "pr-11")} />
+      <button type="button" onClick={() => setShown(!shown)} aria-label={shown ? "Hide password" : "Show password"}
+        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer">
+        {shown ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </span>
+  );
 }

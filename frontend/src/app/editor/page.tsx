@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { request } from "@/lib/session";
 import MediaPicker from "@/components/hub/MediaPicker";
-import { Button, Card, Notice, inputClass, useAction } from "@/components/hub/ui";
+import { Button, Card, Notice, inputClass, useAction, Select } from "@/components/hub/ui";
 import { Connection, Media, fileUrl } from "@/components/hub/types";
 
 interface Job { id: string; status: string; result_media_id: string | null; error: string | null; created_at: string }
@@ -48,9 +48,9 @@ export default function EditorPage() {
 
   const select = (label: string, key: "aspect" | "fit" | "text_position", choices: [string, string][]) => (
     <label className="text-xs text-zinc-500">{label}
-      <select aria-label={label} className={inputClass} value={opts[key]} onChange={(e) => set({ [key]: e.target.value })}>
+      <Select aria-label={label} className={inputClass} value={opts[key]} onChange={(e) => set({ [key]: e.target.value })}>
         {choices.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-      </select>
+      </Select>
     </label>
   );
   const number = (label: string, key: "trim_start" | "trim_end" | "speed" | "volume" | "music_volume", min: number, max: number, step: number) => (
@@ -97,10 +97,10 @@ export default function EditorPage() {
           <label className="flex items-center gap-2"><input type="checkbox" checked={opts.fade} onChange={(e) => set({ fade: e.target.checked })} />Fade in and out</label>
         </div>
         <label className="text-xs text-zinc-500">Music (upload an MP3 / M4A / WAV above)
-          <select aria-label="Background music" className={inputClass} value={music} onChange={(e) => setMusic(e.target.value)}>
+          <Select aria-label="Background music" className={inputClass} value={music} onChange={(e) => setMusic(e.target.value)}>
             <option value="">No music</option>
             {media.filter((m) => m.mime.startsWith("audio")).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
+          </Select>
         </label>
         {music && number("Music volume", "music_volume", 0, 2, 0.1)}
         <input aria-label="Text on the video (optional)" className={inputClass} placeholder="Text on the video (optional)" maxLength={200} value={opts.text}

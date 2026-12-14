@@ -1,27 +1,35 @@
-"""Higgsfield CLI wrapper. Reachable only through admin routes."""
-import os
-import shutil
-import subprocess
+"""Client for the Higgsfield container. Reachable only through admin routes."""
+import httpx
 
 from config import settings
 
 
-def _env() -> dict:
-    # Keep the CLI login in the persisted volume, outside any served media folder.
-    home = settings.OUTPUTS_PATH / ".private" / "higgsfield"
-    home.mkdir(parents=True, exist_ok=True)
-    # The CLI never needs the studio's own secrets.
-    return {"PATH": os.environ.get("PATH", ""), "HOME": str(home), "USERPROFILE": str(home),
-            "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")}
+def _call(method: str, path: str, body: dict | None = None) -> dict:
+    try:
+        with httpx.Client(timeout=90, trust_env=False) as client:
+            reply = client.request(method, settings.HIGGSFIELD_URL + path, json=body if method == "POST" else None)
+            reply.raise_for_status()
+            return reply.json()
+    except (httpx.HTTPError, ValueError):
+        return {"installed": False, "connected": False, "detail": "The Higgsfield service is not running.",
+                "error": "The Higgsfield service is not running.", "models": []}
 
 
 def status() -> dict:
-    binary = shutil.which("higgsfield")
-    if not binary:
-        return {"installed": False, "connected": False, "detail": "Higgsfield CLI is not installed on this server."}
-    try:
-        result = subprocess.run([binary, "account", "status"], capture_output=True, text=True, timeout=30, env=_env())
-    except Exception as exc:
-        return {"installed": True, "connected": False, "detail": str(exc)}
-    output = (result.stdout or result.stderr).strip()[:600]
-    return {"installed": True, "connected": result.returncode == 0, "detail": output}
+    return _call("GET", "/status")
+
+
+def login_start() -> dict:
+    return _call("POST", "/login/start", {})
+
+
+def login_finish(url: str) -> dict:
+    return _call("POST", "/login/finish", {"url": url})
+
+
+def logout() -> dict:
+    return _call("POST", "/logout", {})
+
+
+def models() -> list[str]:
+    return _call("GET", "/models").get("models", [])

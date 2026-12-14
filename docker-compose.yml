@@ -40,6 +40,7 @@ services:
       - ./backend/outputs:/app/outputs
     networks:
       - omnistudio-network
+      - higgsfield-network
     logging:
       driver: "json-file"
       options:
@@ -51,6 +52,29 @@ services:
       timeout: 10s
       retries: 3
       start_period: 15s
+
+  # Higgsfield CLI on its own: no .env, no studio data, reachable only by the backend
+  omni-higgsfield:
+    image: ghcr.io/mysamargroup-boop/omnistudio-backend:latest
+    restart: unless-stopped
+    command: ["python", "higgsfield_service.py"]
+    volumes:
+      - higgsfield-home:/app/outputs
+    networks:
+      - higgsfield-network
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8090/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
   # OmniStudio AI Frontend (Next.js 16 Production App)
   omni-frontend:
@@ -100,7 +124,7 @@ services:
       - DOCKER_API_VERSION=1.44
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-    command: --interval 300 --cleanup omnistudio-omni-backend-1 omnistudio-omni-frontend-1
+    command: --interval 300 --cleanup omnistudio-omni-backend-1 omnistudio-omni-frontend-1 omnistudio-omni-higgsfield-1
 
 
 
@@ -108,4 +132,10 @@ networks:
   omnistudio-network:
     name: omnistudio-network
     driver: bridge
+  higgsfield-network:
+    name: omnistudio-higgsfield-network
+    driver: bridge
+
+volumes:
+  higgsfield-home:
 

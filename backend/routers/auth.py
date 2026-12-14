@@ -43,6 +43,15 @@ class PasswordRequest(BaseModel):
     new_password: str = Field(min_length=MIN_PASSWORD, max_length=200)
 
 
+class ForgotRequest(BaseModel):
+    email: str = Field(max_length=200)
+
+
+class ResetRequest(BaseModel):
+    token: str = Field(max_length=2000)
+    password: str = Field(min_length=MIN_PASSWORD, max_length=200)
+
+
 def send_activation(user: dict) -> str | None:
     """Email a fresh code. Returns the code only when it could not be emailed, so the admin can pass it on."""
     code = issue_activation_code(user["id"])
@@ -102,6 +111,9 @@ def register(payload: RegisterRequest, request: Request):
         user = create_user(email, payload.name, payload.password)
         audit(email, "user.requested", user["id"])
         _notify_admin(user)
+        send_mail(email, "OmniStudio: we received your request",
+                  f"Hello {user['name']},\n\nYour account request reached the admin. "
+                  "You will get another email, with your activation code, once it is approved.")
     return {"status": "pending", "message": SUBMITTED}
 
 
@@ -176,6 +188,41 @@ def google_sign_in(profile: dict) -> tuple[str, str | None]:
                     user["status"], "Your account request was not approved."), None
     audit(email, "login.google", user["id"])
     return "Signed in.", create_session_token(get_user(user["id"]))
+
+
+@public_router.post("/forgot")
+@limiter.limit("5/minute")
+def forgot_password(payload: ForgotRequest, request: Request):
+    """The answer is the same whether or not the account exists."""
+    email = payload.email.strip().lower()
+    user = get_user_by_email(email)
+    enabled = is_configured("smtp")
+    if user and user["status"] == "active":
+        if enabled:
+            token = sign({"sub": user["id"], "auth_type": "reset", "tv": user["token_version"]}, timedelta(hours=1))
+            # in the URL fragment, so the token never reaches server logs
+            send_mail(email, "OmniStudio: reset your password",
+                      f"Open this link within one hour to choose a new password:\n{public_url()}/reset#{token}\n\n"
+                      "If you did not ask for this, ignore this email.")
+        else:
+            audit("anonymous", "password.requested", user["id"])
+    return {"email_enabled": enabled,
+            "message": "If that account exists, a reset link is on its way to the email." if enabled else
+            "Email is not set up on this site yet. Ask your admin to reset your password; your request was noted."}
+
+
+@public_router.post("/reset")
+@limiter.limit("10/minute")
+def reset_with_link(payload: ResetRequest, request: Request):
+    claims = unsign(payload.token, "reset")
+    user = get_user(claims["sub"]) if claims else None
+    # token_version moves on every password change, so a link works only once
+    if not user or user["status"] != "active" or user["token_version"] != claims.get("tv"):
+        raise HTTPException(status_code=400, detail="This reset link has expired or was already used.")
+    run("UPDATE users SET password_hash = ?, activation_hash = NULL, token_version = token_version + 1 WHERE id = ?",
+        (hash_password(payload.password), user["id"]))
+    audit(user["email"], "password.reset_by_email", user["id"])
+    return {"success": True, "message": "Password changed. You can sign in now."}
 
 
 def _page(body: str) -> HTMLResponse:

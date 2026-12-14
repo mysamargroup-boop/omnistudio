@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { request } from "@/lib/session";
 import AiKeys from "@/components/hub/AiKeys";
-import { Button, Card, Notice, inputClass, useAction } from "@/components/hub/ui";
+import { Button, Card, Notice, inputClass, useAction, Select } from "@/components/hub/ui";
 import { Connection, browserZone } from "@/components/hub/types";
 
 interface Group { label: string; posts: number; avg: number }
@@ -124,9 +124,9 @@ export default function InsightsPage() {
       <Card title="Your connected account" hint="Full data: reach, saves, shares and audience. Needs a Business or Creator account linked to a Facebook Page.">
         <div className="flex flex-wrap gap-2">
           {accounts.length > 0 && (
-            <select aria-label="Instagram account" className={`${inputClass} !w-auto`} value={choice} onChange={(e) => setChoice(e.target.value)}>
+            <Select aria-label="Instagram account" className={`${inputClass} !w-auto`} value={choice} onChange={(e) => setChoice(e.target.value)}>
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
+            </Select>
           )}
           {choice && <Button variant="primary" disabled={busy} onClick={() => analyse({ connection_id: choice })}>Analyse</Button>}
           <Button disabled={busy} onClick={connect}>Connect Instagram</Button>
@@ -162,9 +162,9 @@ export default function InsightsPage() {
           </Card>
           <Card title="AI report" hint="Written with your own AI key.">
             <div className="flex flex-wrap gap-2">
-              <select aria-label="Report language" className={`${inputClass} !w-auto`} value={language} onChange={(e) => setLanguage(e.target.value)}>
+              <Select aria-label="Report language" className={`${inputClass} !w-auto`} value={language} onChange={(e) => setLanguage(e.target.value)}>
                 {["Hinglish", "Hindi", "English"].map((l) => <option key={l}>{l}</option>)}
-              </select>
+              </Select>
               <Button variant="primary" disabled={busy} onClick={() => run(async () => {
                 setAiReport((await request<{ report: string }>("/api/insights/report", "POST", { report, language })).report);
               })}>Write report</Button>

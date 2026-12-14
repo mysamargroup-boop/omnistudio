@@ -152,3 +152,38 @@ def analyse_content(user: dict, platforms: list[str], title: str, text: str, med
     if not answer:
         raise AIError("The AI answer could not be read. Try again.")
     return answer
+
+
+def list_models(provider: str, key: str) -> list[str]:
+    """Model ids the provider offers right now."""
+    try:
+        with httpx.Client(timeout=30) as client:
+            if provider == "gemini":
+                reply = client.get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
+                                   headers={"x-goog-api-key": key})
+                reply.raise_for_status()
+                return sorted(m["name"].removeprefix("models/") for m in reply.json().get("models", []))
+            reply = client.get(_CHAT_URLS[provider].replace("/chat/completions", "/models"),
+                               headers={"Authorization": f"Bearer {key}"})
+            reply.raise_for_status()
+            ids = sorted(m["id"] for m in reply.json().get("data", []))
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        raise AIError(f"Could not list models ({status or type(exc).__name__}). Check the key.") from exc
+    if provider == "openrouter":
+        ids = [i for i in ids if i.endswith(":free") or i == "openrouter/free"]
+    return ids
+
+
+def models_for(user: dict, provider: str) -> list[str]:
+    record = row("SELECT secret FROM user_ai_keys WHERE user_id = ? AND provider = ?", (user["user_id"], provider))
+    if record:
+        return list_models(provider, decrypt_secret(record["secret"]))
+    server = {"gemini": settings.GEMINI_API_KEY, "openai": settings.OPENAI_API_KEY}.get(provider)
+    if server and "*" in user["permissions"]:
+        return list_models(provider, server)
+    raise AIError("Save your key first to see its models.")
+
+
+def set_model(user_id: str, provider: str, model: str) -> None:
+    run("UPDATE user_ai_keys SET model = ? WHERE user_id = ? AND provider = ?", (model.strip()[:200], user_id, provider))
