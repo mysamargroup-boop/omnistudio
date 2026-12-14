@@ -93,10 +93,10 @@ export default function LoginPage() {
         )}
         <form onSubmit={submit} className="space-y-3">
           {mode === "register" && (
-            <input className={inputClass} placeholder="Your name" required autoComplete="name" {...field("name")} />
+            <input aria-label="Your name" className={inputClass} placeholder="Your name" required autoComplete="name" {...field("name")} />
           )}
-          <input className={inputClass} type="email" placeholder="Email" required autoComplete="email" {...field("email")} />
-          <input
+          <input aria-label="Email" className={inputClass} type="email" placeholder="Email" required autoComplete="email" {...field("email")} />
+          <input aria-label={mode === "register" ? "Password (at least 10 characters)" : "Password"}
             className={inputClass}
             type="password"
             placeholder={mode === "register" ? "Password (at least 10 characters)" : "Password"}
@@ -106,7 +106,7 @@ export default function LoginPage() {
             {...field("password")}
           />
           {mode === "signin" && needsCode && (
-            <input className={inputClass} placeholder="Activation code from your email" autoComplete="one-time-code" required {...field("code")} />
+            <input aria-label="Activation code from your email" className={inputClass} placeholder="Activation code from your email" autoComplete="one-time-code" required {...field("code")} />
           )}
           <Button type="submit" variant="primary" className="w-full py-2.5" disabled={busy}>
             {busy ? "Please wait..." : mode === "signin" ? "Sign in" : "Request account"}

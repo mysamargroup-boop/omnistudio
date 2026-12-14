@@ -29,9 +29,9 @@ app = FastAPI(
     title="OmniStudio AI",
     description="Advanced Multi-Model AI Creative Studio — Personal Edition",
     version="1.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url="/openapi.json"
+    docs_url="/docs" if settings.ENABLE_API_DOCS else None,
+    redoc_url="/redoc" if settings.ENABLE_API_DOCS else None,
+    openapi_url="/openapi.json" if settings.ENABLE_API_DOCS else None,
 )
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
@@ -102,8 +102,7 @@ SAFE_CORS_HEADERS = [
     "Authorization", "X-API-Key", "X-Requested-With", "X-Idempotency-Key",
     # Correlation & Tracing
     "X-Request-ID", "X-Correlation-ID",
-    # Supabase / REST standard
-    "apikey", "x-client-info", "Prefer", "Range", "Accept-Profile", "Content-Profile",
+    "Range",
     # Media uploads
     "X-File-Size", "X-File-Name", "X-File-Type",
     # Fetch metadata
@@ -112,7 +111,7 @@ SAFE_CORS_HEADERS = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.get_cors_origins(),
-    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1|31\.97\.231\.218|[a-z0-9-]+\.flairloop\.com)(:\d+)?",
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?|https://vid\.flairloop\.com",
     allow_credentials=True,
     allow_methods=SAFE_CORS_METHODS,
     allow_headers=SAFE_CORS_HEADERS,

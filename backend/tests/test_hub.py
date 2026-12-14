@@ -24,7 +24,6 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "JWT_SECRET", "unit-test-secret-unit-test-secret")
     monkeypatch.setattr(settings, "ADMIN_EMAIL", ADMIN)
     monkeypatch.setattr(settings, "ADMIN_SETUP_CODE", "setup-code")
-    monkeypatch.setattr(settings, "SUPABASE_URL", "")
     monkeypatch.setattr(limiter, "enabled", False)
     database.init_database()
     init_hub_db()

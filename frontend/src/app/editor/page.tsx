@@ -48,14 +48,14 @@ export default function EditorPage() {
 
   const select = (label: string, key: "aspect" | "fit" | "text_position", choices: [string, string][]) => (
     <label className="text-xs text-zinc-500">{label}
-      <select className={inputClass} value={opts[key]} onChange={(e) => set({ [key]: e.target.value })}>
+      <select aria-label={label} className={inputClass} value={opts[key]} onChange={(e) => set({ [key]: e.target.value })}>
         {choices.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
       </select>
     </label>
   );
   const number = (label: string, key: "trim_start" | "trim_end" | "speed" | "volume" | "music_volume", min: number, max: number, step: number) => (
     <label className="text-xs text-zinc-500">{label}
-      <input type="number" className={inputClass} min={min} max={max} step={step} value={opts[key]}
+      <input aria-label={label} type="number" className={inputClass} min={min} max={max} step={step} value={opts[key]}
         onChange={(e) => set({ [key]: Number(e.target.value) })} />
     </label>
   );
@@ -97,16 +97,16 @@ export default function EditorPage() {
           <label className="flex items-center gap-2"><input type="checkbox" checked={opts.fade} onChange={(e) => set({ fade: e.target.checked })} />Fade in and out</label>
         </div>
         <label className="text-xs text-zinc-500">Music (upload an MP3 / M4A / WAV above)
-          <select className={inputClass} value={music} onChange={(e) => setMusic(e.target.value)}>
+          <select aria-label="Background music" className={inputClass} value={music} onChange={(e) => setMusic(e.target.value)}>
             <option value="">No music</option>
             {media.filter((m) => m.mime.startsWith("audio")).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
         </label>
         {music && number("Music volume", "music_volume", 0, 2, 0.1)}
-        <input className={inputClass} placeholder="Text on the video (optional)" maxLength={200} value={opts.text}
+        <input aria-label="Text on the video (optional)" className={inputClass} placeholder="Text on the video (optional)" maxLength={200} value={opts.text}
           onChange={(e) => set({ text: e.target.value })} />
         {opts.text && select("Text position", "text_position", [["bottom", "Bottom"], ["center", "Middle"], ["top", "Top"]])}
-        <input className={inputClass} placeholder="File name" maxLength={60} value={opts.name} onChange={(e) => set({ name: e.target.value })} />
+        <input aria-label="File name" className={inputClass} placeholder="File name" maxLength={60} value={opts.name} onChange={(e) => set({ name: e.target.value })} />
         <Button variant="primary" disabled={busy || working || !clips.length} onClick={() => run(async () => {
           await request("/api/editor/jobs", "POST", { ...opts, media_ids: clips, music_id: music || null });
           await loadJobs();

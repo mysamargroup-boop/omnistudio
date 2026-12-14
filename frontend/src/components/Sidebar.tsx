@@ -485,10 +485,6 @@ export default function Sidebar() {
               <span>•</span>
               <Link href="/terms" className="hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors">Terms</Link>
             </div>
-            <a href="/docs" target="_blank" rel="noreferrer" className="hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors flex items-center gap-0.5">
-              <span>Docs</span>
-              <ExternalLink className="h-2 w-2" />
-            </a>
           </div>
         </div>
       )}

@@ -426,7 +426,7 @@ def log_generation(
         data["records"] = data["records"][:1000]
     save_usage_data(data)
 
-    # Dual-write to Supabase Cloud & local SQLite
+    # Record in the database
     try:
         from database import db_save_generation
         db_save_generation(

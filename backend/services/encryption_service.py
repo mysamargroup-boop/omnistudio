@@ -1,7 +1,7 @@
 """
 Fernet Encryption Service for OmniStudio AI.
 Provides transparent at-rest encryption and decryption for API keys and secrets
-stored in SQLite, Supabase database tables, and environment configuration.
+stored in SQLite database tables and environment configuration.
 
 Supports transparent backward-compatibility with legacy plaintext secrets.
 """

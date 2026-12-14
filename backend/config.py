@@ -15,11 +15,8 @@ class Settings(BaseSettings):
     FAL_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
     
-    # Database (Supabase PostgreSQL / Neon / SQLite fallback)
+    # Database: SQLite in OUTPUTS_PATH; DATABASE_URL is an optional Postgres override
     DATABASE_URL: str = ""
-    SUPABASE_URL: str = ""
-    SUPABASE_ANON_KEY: str = ""
-    SUPABASE_SERVICE_ROLE_KEY: str = ""  # server only; needed once row level security is on
     
     # Cloud Object Storage (Cloudflare R2 or S3)
     R2_ACCOUNT_ID: str = ""
@@ -43,10 +40,10 @@ class Settings(BaseSettings):
     ADMIN_EMAIL: str = "mysamargroup@gmail.com"
     ADMIN_SETUP_CODE: str = ""
     PUBLIC_URL: str = "https://vid.flairloop.com"
+    ENABLE_API_DOCS: bool = False  # /docs and /openapi.json describe every route; keep off in production
     BACKEND_API_TOKEN: str = ""
     ADMIN_API_TOKEN: str = ""
     JWT_SECRET: str = ""
-    SUPABASE_JWT_SECRET: str = ""
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRY_HOURS: int = 12
 
@@ -164,7 +161,7 @@ ALLOWED_CONFIG_KEYS = {
     "FAL_KEY", "ANTHROPIC_API_KEY",
     "DATABASE_URL", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY",
     "R2_BUCKET_NAME", "R2_PUBLIC_DOMAIN", "BACKEND_API_TOKEN", "JWT_SECRET",
-    "SUPABASE_JWT_SECRET", "ACCESS_PIN", "STUDIO_PASSCODE", "ENABLE_LOCAL_AUTH", "ENVIRONMENT",
+    "ACCESS_PIN", "STUDIO_PASSCODE", "ENABLE_LOCAL_AUTH", "ENVIRONMENT",
     "CORS_ORIGINS", "LOG_LEVEL",
     # Social Media API Keys
     "META_ACCESS_TOKEN", "META_APP_ID", "META_APP_SECRET", "INSTAGRAM_ACCOUNT_ID", "FACEBOOK_PAGE_ID",
@@ -216,7 +213,7 @@ def get_key_status():
         "anthropic": bool(settings.ANTHROPIC_API_KEY),
         "database": bool(settings.DATABASE_URL),
         "r2_storage": bool(settings.R2_ACCESS_KEY_ID and settings.R2_SECRET_ACCESS_KEY),
-        "studio_auth": bool(settings.BACKEND_API_TOKEN or settings.JWT_SECRET or settings.SUPABASE_JWT_SECRET),
+        "studio_auth": bool(settings.BACKEND_API_TOKEN or settings.JWT_SECRET),
         "edge_tts": True,  # Free built-in fallback
         "ffmpeg": True,
         # Social Media Keys Status

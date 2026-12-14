@@ -86,11 +86,11 @@ export function Queue({ connections, media, run, busy, reloadMedia, onScheduled 
     <>
       <Card title="Posting times" hint={`Posts added to the queue take the next free time (${zone}).`}>
         <div className="flex flex-wrap gap-2">
-          <select className={`${inputClass} !w-auto`} value={day} onChange={(e) => setDay(e.target.value)}>
+          <select aria-label="Day" className={`${inputClass} !w-auto`} value={day} onChange={(e) => setDay(e.target.value)}>
             <option value="all">Every day</option>
             {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
           </select>
-          <input type="time" className={`${inputClass} !w-auto`} value={time} onChange={(e) => setTime(e.target.value)} />
+          <input aria-label="Time" type="time" className={`${inputClass} !w-auto`} value={time} onChange={(e) => setTime(e.target.value)} />
           <Button variant="primary" disabled={busy} onClick={add}>Add time</Button>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
@@ -125,7 +125,7 @@ export function Queue({ connections, media, run, busy, reloadMedia, onScheduled 
             </label>
           ))}
         </div>
-        <textarea className={inputClass} rows={3} value={caption} onChange={(e) => setCaption(e.target.value)} />
+        <textarea aria-label="Caption for all selected files" className={inputClass} rows={3} value={caption} onChange={(e) => setCaption(e.target.value)} />
         <p className="text-[11px] text-zinc-500">{"{filename}"} is replaced by each file name.</p>
         <Button variant="primary" disabled={busy || !files.length || !targets.length} onClick={() => run(async () => {
           await request("/api/social/posts/bulk", "POST", { media_ids: files, targets, caption });

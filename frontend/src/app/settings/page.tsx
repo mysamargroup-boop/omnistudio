@@ -98,7 +98,7 @@ export default function SettingsPage() {
 
 
   const [maskedKeys, setMaskedKeys] = useState<Record<string, string>>({});
-  const [keySource, setKeySource] = useState<string>("Supabase Cloud Database");
+  const [keySource, setKeySource] = useState<string>("Server database");
   const [showKeys, setShowKeys] = useState<Record<string, boolean>>({});
   const [status, setStatus] = useState<any>(null);
   const [saving, setSaving] = useState(false);
@@ -1109,7 +1109,7 @@ export default function SettingsPage() {
               ) : (
                 <Save className="h-3.5 w-3.5" />
               )}
-              <span>{saved ? "Saved to Supabase!" : activeTab === "social_media" ? "Save Social Keys" : "Save Keys"}</span>
+              <span>{saved ? "Saved!" : activeTab === "social_media" ? "Save Social Keys" : "Save Keys"}</span>
             </button>
           )}
         </div>
@@ -1399,18 +1399,18 @@ export default function SettingsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">R2 ACCOUNT ID</label>
-                <input
+                <input aria-label={maskedKeys["R2_ACCOUNT_ID"] ? `${maskedKeys["R2_ACCOUNT_ID"]} (saved)` : "e.g. ac890c5c0f39..."}
                   type="text"
                   value={keys.R2_ACCOUNT_ID}
                   onChange={(e) => setKeys((prev) => ({ ...prev, R2_ACCOUNT_ID: e.target.value }))}
-                  placeholder={maskedKeys["R2_ACCOUNT_ID"] ? `${maskedKeys["R2_ACCOUNT_ID"]} (from Supabase)` : "e.g. ac890c5c0f39..."}
+                  placeholder={maskedKeys["R2_ACCOUNT_ID"] ? `${maskedKeys["R2_ACCOUNT_ID"]} (saved)` : "e.g. ac890c5c0f39..."}
                   className="w-full bg-zinc-50 dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08] rounded-xl px-3.5 py-2 text-sm text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500/50 transition-all duration-200"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">R2 BUCKET NAME</label>
-                <input
+                <input aria-label={maskedKeys["R2_BUCKET_NAME"] || "omnistudio-assets"}
                   type="text"
                   value={keys.R2_BUCKET_NAME}
                   onChange={(e) => setKeys((prev) => ({ ...prev, R2_BUCKET_NAME: e.target.value }))}
@@ -1422,16 +1422,17 @@ export default function SettingsPage() {
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">R2 ACCESS KEY ID</label>
                 <div className="relative flex items-center">
-                  <input
+                  <input aria-label={maskedKeys["R2_ACCESS_KEY_ID"] ? `${maskedKeys["R2_ACCESS_KEY_ID"]} (saved)` : "Access Key"}
                     type={showKeys["R2_ACCESS_KEY_ID"] ? "text" : "password"}
                     value={keys.R2_ACCESS_KEY_ID}
                     onChange={(e) => setKeys((prev) => ({ ...prev, R2_ACCESS_KEY_ID: e.target.value }))}
-                    placeholder={maskedKeys["R2_ACCESS_KEY_ID"] ? `${maskedKeys["R2_ACCESS_KEY_ID"]} (from Supabase)` : "Access Key"}
+                    placeholder={maskedKeys["R2_ACCESS_KEY_ID"] ? `${maskedKeys["R2_ACCESS_KEY_ID"]} (saved)` : "Access Key"}
                     className="w-full bg-zinc-50 dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08] rounded-xl px-3.5 py-2 pr-10 text-sm text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500/50 font-mono transition-all duration-200"
                   />
                   <button
                     type="button"
                     onClick={() => toggleShow("R2_ACCESS_KEY_ID")}
+                    aria-label="Show or hide this key"
                     className="absolute right-2.5 text-zinc-400 hover:text-black dark:hover:text-white cursor-pointer hover:bg-zinc-100 dark:hover:bg-white/[0.06] p-1.5 rounded-lg transition-colors duration-200"
                   >
                     {showKeys["R2_ACCESS_KEY_ID"] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -1442,16 +1443,17 @@ export default function SettingsPage() {
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">R2 SECRET ACCESS KEY</label>
                 <div className="relative flex items-center">
-                  <input
+                  <input aria-label={maskedKeys["R2_SECRET_ACCESS_KEY"] ? "•••••••••••••••• (saved)" : "Secret Key"}
                     type={showKeys["R2_SECRET_ACCESS_KEY"] ? "text" : "password"}
                     value={keys.R2_SECRET_ACCESS_KEY}
                     onChange={(e) => setKeys((prev) => ({ ...prev, R2_SECRET_ACCESS_KEY: e.target.value }))}
-                    placeholder={maskedKeys["R2_SECRET_ACCESS_KEY"] ? "•••••••••••••••• (from Supabase)" : "Secret Key"}
+                    placeholder={maskedKeys["R2_SECRET_ACCESS_KEY"] ? "•••••••••••••••• (saved)" : "Secret Key"}
                     className="w-full bg-zinc-50 dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08] rounded-xl px-3.5 py-2 pr-10 text-sm text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500/50 font-mono transition-all duration-200"
                   />
                   <button
                     type="button"
                     onClick={() => toggleShow("R2_SECRET_ACCESS_KEY")}
+                    aria-label="Show or hide this key"
                     className="absolute right-2.5 text-zinc-400 hover:text-black dark:hover:text-white cursor-pointer hover:bg-zinc-100 dark:hover:bg-white/[0.06] p-1.5 rounded-lg transition-colors duration-200"
                   >
                     {showKeys["R2_SECRET_ACCESS_KEY"] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -1562,7 +1564,7 @@ export default function SettingsPage() {
                 </div>
 
                 <p className="text-xs text-zinc-500">
-                  Safely clears temporary ffmpeg render scratch files and temp cache. Permanent assets in Vault and Supabase are 100% protected.
+                  Safely clears temporary ffmpeg render scratch files and temp cache. Permanent assets in the Vault are 100% protected.
                 </p>
 
                 {cacheClearResult && (
@@ -1652,7 +1654,7 @@ export default function SettingsPage() {
                 <div className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Sync Storage</div>
                 <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>Supabase & Local .env</span>
+                  <span>Server database & .env</span>
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-zinc-50 dark:bg-white/[0.03] border border-black/[0.06] dark:border-white/[0.06]">
@@ -1794,7 +1796,7 @@ export default function SettingsPage() {
                     {plat.fields.map((field) => {
                       const maskedVal = maskedKeys[field.key];
                       const detail = keysDetail[field.key];
-                      const source = detail?.source || (maskedVal ? "Supabase Database" : "Not Configured");
+                      const source = detail?.source || (maskedVal ? "Saved in admin panel" : "Not Configured");
                       const currentValue = keys[field.key as keyof typeof keys] || "";
                       const isSecret = field.isSecret;
                       const isShown = Boolean(showKeys[field.key]);
@@ -1811,7 +1813,11 @@ export default function SettingsPage() {
                           </div>
 
                           <div className="relative flex items-center">
-                            <input
+                            <input aria-label={
+                                maskedVal
+                                  ? `${maskedVal} (${source})`
+                                  : field.placeholder
+                              }
                               type={isSecret && !isShown ? "password" : "text"}
                               value={currentValue}
                               onChange={(e) =>
@@ -1828,6 +1834,7 @@ export default function SettingsPage() {
                               <button
                                 type="button"
                                 onClick={() => toggleShow(field.key)}
+                    aria-label="Show or hide this key"
                                 className="absolute right-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/[0.06] shrink-0"
                                 title={isShown ? "Hide Secret" : "Show Secret"}
                               >
@@ -1851,7 +1858,7 @@ export default function SettingsPage() {
             <div>
               <div className="font-heading font-bold text-sm">Save & Persist All Social Media Credentials</div>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Keys are automatically synced to your Supabase cloud database and encrypted at rest for background scheduled publishing.
+                Keys are stored on this server, encrypted at rest for background scheduled publishing.
               </p>
             </div>
             <button
@@ -1861,7 +1868,7 @@ export default function SettingsPage() {
               className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-heading font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-md transition"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : saved ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
-              <span>{saved ? "Saved to Supabase!" : "Save All Social Keys"}</span>
+              <span>{saved ? "Saved!" : "Save All Social Keys"}</span>
             </button>
           </div>
         </div>
@@ -2090,7 +2097,7 @@ export default function SettingsPage() {
                 </h2>
               </div>
               <span className="text-[10px] font-mono font-medium text-zinc-500 bg-zinc-50 dark:bg-white/[0.04] px-2.5 py-0.5 rounded-full border border-black/[0.06] dark:border-white/[0.06] uppercase tracking-wider">
-                Synced from Supabase
+                Saved on the server
               </span>
             </div>
 
@@ -2099,7 +2106,7 @@ export default function SettingsPage() {
                 const isConfigured = status?.keys?.[cfg.statusKey];
                 const maskedVal = maskedKeys[cfg.key];
                 const detail = keysDetail[cfg.key];
-                const source = detail?.source || (isConfigured ? "Supabase Database" : "Not Configured");
+                const source = detail?.source || (isConfigured ? "Saved in admin panel" : "Not Configured");
                 const isFromEnv = source.includes("Local VPS");
 
                 return (
@@ -2121,7 +2128,7 @@ export default function SettingsPage() {
                         {isConfigured ? (
                           <>
                             <CheckCircle2 className="h-3 w-3 text-emerald-500" />
-                            <span>{isFromEnv ? "Active: Local VPS" : "Active: Supabase"}</span>
+                            <span>{isFromEnv ? "Active: Local VPS" : "Active: Saved"}</span>
                           </>
                         ) : (
                           <>
@@ -2133,7 +2140,11 @@ export default function SettingsPage() {
                     </div>
 
                     <div className="relative flex items-center">
-                      <input
+                      <input aria-label={
+                          maskedVal
+                            ? `${maskedVal} (${source})`
+                            : "Enter API key to save..."
+                        }
                         type={showKeys[cfg.key] ? "text" : "password"}
                         value={
                           keys[cfg.key as keyof typeof keys] !== undefined &&
@@ -2156,6 +2167,7 @@ export default function SettingsPage() {
                       <button
                         type="button"
                         onClick={() => toggleShow(cfg.key)}
+                    aria-label="Show or hide this key"
                         className="absolute right-3 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors duration-200 cursor-pointer p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/[0.06] shrink-0"
                         title={showKeys[cfg.key] ? "Hide Key" : "Show Key"}
                       >
@@ -2447,7 +2459,7 @@ export default function SettingsPage() {
                     {preferences.enablePromptDirective ? "ACTIVE IN PROMPT" : "DISABLED"}
                   </button>
                 </div>
-                <textarea
+                <textarea aria-label="Style tokens to append (e.g., 8k master photography, anamorphic lens, raytracing lighting)..."
                   value={preferences.promptDirective}
                   onChange={(e) => savePreferences({ ...preferences, promptDirective: e.target.value })}
                   placeholder="Style tokens to append (e.g., 8k master photography, anamorphic lens, raytracing lighting)..."
@@ -2636,7 +2648,7 @@ export default function SettingsPage() {
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
               <div className="relative flex-1 max-w-md">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-                <input
+                <input aria-label="Search prompts, versions, seeds, or tags..."
                   type="text"
                   placeholder="Search prompts, versions, seeds, or tags..."
                   value={checkpointSearch}
@@ -2930,7 +2942,7 @@ export default function SettingsPage() {
                 <label className="text-xs font-mono font-semibold text-zinc-700 dark:text-zinc-300">
                   Snapshot Milestone Title
                 </label>
-                <input
+                <input aria-label="e.g. Scene 3 Director Approval Cut v2.6"
                   type="text"
                   placeholder="e.g. Scene 3 Director Approval Cut v2.6"
                   value={newSnapshotTitle}
@@ -2944,7 +2956,7 @@ export default function SettingsPage() {
                 <label className="text-xs font-mono font-semibold text-zinc-700 dark:text-zinc-300">
                   Version Notes / Prompt Reference
                 </label>
-                <textarea
+                <textarea aria-label="Record lighting choices, camera focal lengths, or revision notes for this checkpoint..."
                   rows={3}
                   placeholder="Record lighting choices, camera focal lengths, or revision notes for this checkpoint..."
                   value={newSnapshotNotes}
@@ -3052,7 +3064,7 @@ export default function SettingsPage() {
               {pinDigits.map((digit, idx) => (
                 <input
                   key={idx}
-                  ref={pinRefs[idx]}
+                  ref={pinRefs[idx]} aria-label={`PIN digit ${idx + 1}`}
                   type="password"
                   inputMode="numeric"
                   maxLength={1}

@@ -1,4 +1,4 @@
-"""Fernet column-level encryption for sensitive settings at rest in SQLite/Supabase.
+"""Fernet column-level encryption for sensitive settings at rest in SQLite.
 
 Provides transparent encryption and decryption for API keys, tokens, and credentials.
 Derives a persistent 256-bit key from settings.ENCRYPTION_KEY or settings.JWT_SECRET

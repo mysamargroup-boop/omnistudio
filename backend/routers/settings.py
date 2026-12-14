@@ -77,7 +77,7 @@ def update_keys(req: KeysUpdateRequest, request: Request):
     keys = {k: v.strip() for k, v in req.model_dump().items() if v is not None}
     result = save_api_keys(keys)
     audit_log("keys.updated", keys=sorted(keys))
-    # Save settings to Supabase database
+    # Save settings to the database
     for k, v in keys.items():
         try:
             db_save_setting(k, v)
@@ -97,7 +97,7 @@ def update_keys(req: KeysUpdateRequest, request: Request):
 @router.get("/keys")
 @limiter.limit("60/minute")
 def get_keys(request: Request):
-    from database import load_settings_into_runtime, db_get_all_settings, is_supabase
+    from database import load_settings_into_runtime, db_get_all_settings
     import os
     load_settings_into_runtime()
     db_keys = db_get_all_settings()
@@ -120,12 +120,12 @@ def get_keys(request: Request):
     keys_detail = {}
 
     for k in KEY_NAMES:
-        supabase_val = db_keys.get(k)
+        saved_val = db_keys.get(k)
         env_val = os.environ.get(k) or getattr(settings, k, "")
 
-        if supabase_val and isinstance(supabase_val, str) and supabase_val.strip():
-            val = supabase_val.strip()
-            source = "Supabase Database"
+        if saved_val and isinstance(saved_val, str) and saved_val.strip():
+            val = saved_val.strip()
+            source = "Saved in admin panel"
         elif env_val and isinstance(env_val, str) and env_val.strip():
             val = env_val.strip()
             source = "Local VPS .env (Fallback)"
@@ -151,7 +151,7 @@ def get_keys(request: Request):
         "keys": get_key_status(),
         "masked_keys": masked,
         "keys_detail": keys_detail,
-        "source": "Supabase Cloud Database" if is_supabase() else "Local SQLite & VPS .env"
+        "source": "Local SQLite & VPS .env"
     }
 
 @router.get("/system-metrics")
@@ -352,7 +352,7 @@ class RestoreBackupRequest(BaseModel):
 @router.post("/backup/create", dependencies=[Depends(require_admin_token)])
 @limiter.limit("5/minute")
 async def trigger_backup_endpoint(request: Request):
-    """Trigger an on-demand atomic backup of SQLite database and Supabase cloud tables"""
+    """Trigger an on-demand atomic backup of SQLite database"""
     from services.backup_service import create_system_backup
     res = await asyncio.to_thread(create_system_backup)
     return res
@@ -379,7 +379,7 @@ async def restore_backup_endpoint(req: RestoreBackupRequest, request: Request):
 @router.get("/cron/status")
 @limiter.limit("30/minute")
 def cron_status_endpoint(request: Request):
-    """Return background cron status, Supabase keep-alive timestamp, and next scheduled tasks"""
+    """Return background cron status, next scheduled tasks"""
     from services.cron_service import cron_scheduler
     return {"success": True, "scheduler": cron_scheduler.get_status()}
 

@@ -1149,7 +1149,7 @@ export default function VaultPage() {
     setModalIsRestore(false);
     setModalTitle(`Permanently Erase ${file.filename}?`);
     setModalDesc(
-      `This will completely erase ${file.filename} from your local storage disk, Supabase Cloud database, and Cloudflare R2 bucket. This cannot be undone.`
+      `This will completely erase ${file.filename} from your local storage disk, the database, and Cloudflare R2 bucket. This cannot be undone.`
     );
     setModalOpen(true);
   };
@@ -1191,7 +1191,7 @@ export default function VaultPage() {
     setModalIsRestore(false);
     setModalTitle(`Permanently Destroy ${items.length} Selected Assets?`);
     setModalDesc(
-      `Warning: This action cannot be undone. All ${items.length} files will be permanently purged from local disk, Supabase Cloud, and R2 storage.`
+      `Warning: This action cannot be undone. All ${items.length} files will be permanently purged from local disk, the database, and R2 storage.`
     );
     setModalOpen(true);
   };

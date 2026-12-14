@@ -96,7 +96,7 @@ async def upload_file_to_r2(local_path: Path | str, object_name: str, content_ty
 async def sync_and_save_asset(local_path: Path | str, asset_type: str, metadata: Optional[dict] = None) -> dict:
     """
     1. Uploads to Cloudflare R2 if configured (zero egress CDN).
-    2. Dual-writes asset record to Supabase Cloud & SQLite assets table.
+    2. Writes the asset record to the assets table.
     """
     import uuid
     import mimetypes

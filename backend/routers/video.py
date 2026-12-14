@@ -666,7 +666,7 @@ async def _execute_generate_video(req: VideoRequest) -> Dict[str, Any]:
                 except Exception as cf_err:
                     logger.warning("Video aspect ratio conformance warning: %s", cf_err)
 
-            # Sync asset to Cloudflare R2 and Supabase Cloud
+            # Sync asset to Cloudflare R2 and the database
             if result.get("local_path"):
                 try:
                     from services.storage_service import sync_and_save_asset
@@ -933,7 +933,7 @@ async def _execute_generate_video(req: VideoRequest) -> Dict[str, Any]:
         except Exception as cf_err:
             logger.warning("Video aspect ratio conformance warning: %s", cf_err)
 
-    # Sync asset to Cloudflare R2 and Supabase Cloud
+    # Sync asset to Cloudflare R2 and the database
     if result.get("local_path"):
         try:
             from services.storage_service import sync_and_save_asset

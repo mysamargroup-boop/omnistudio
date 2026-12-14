@@ -44,15 +44,15 @@ export default function Composer({ connections, media, snippets, draft, setDraft
 
   const field = (platform: string, key: string, label: string, area = false) =>
     area ? (
-      <textarea className={inputClass} rows={3} placeholder={label} value={String(option(platform, key))}
+      <textarea aria-label={label} className={inputClass} rows={3} placeholder={label} value={String(option(platform, key))}
         onChange={(e) => setOption(platform, key, e.target.value)} />
     ) : (
-      <input className={inputClass} placeholder={label} value={String(option(platform, key))}
+      <input aria-label={label} className={inputClass} placeholder={label} value={String(option(platform, key))}
         onChange={(e) => setOption(platform, key, e.target.value)} />
     );
   const choice = (platform: string, key: string, label: string, choices: [string, string][]) => (
     <label className="text-xs text-zinc-500">{label}
-      <select className={inputClass} value={String(option(platform, key) || choices[0][0])}
+      <select aria-label={label} className={inputClass} value={String(option(platform, key) || choices[0][0])}
         onChange={(e) => setOption(platform, key, e.target.value)}>
         {choices.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
       </select>
@@ -120,7 +120,7 @@ export default function Composer({ connections, media, snippets, draft, setDraft
         <MediaPicker clouds={connections.filter((c) => c.kind === "cloud")} run={run} busy={busy}
           onAdded={async (m) => { await reloadMedia(); set({ media_id: m.id }); }} />
         <div className="flex gap-2 items-center">
-          <select className={inputClass} value={draft.media_id} onChange={(e) => set({ media_id: e.target.value })}>
+          <select aria-label="Media file" className={inputClass} value={draft.media_id} onChange={(e) => set({ media_id: e.target.value })}>
             <option value="">Text only (no file)</option>
             {media.filter((m) => !m.mime.startsWith("audio")).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
@@ -151,12 +151,12 @@ export default function Composer({ connections, media, snippets, draft, setDraft
       </Card>
 
       <Card title="3. AI helper" hint="Uses your own AI key (AI keys tab).">
-        <input className={inputClass} placeholder="What is this post about?" value={ai.brief} onChange={(e) => setAi({ ...ai, brief: e.target.value })} />
+        <input aria-label="What is this post about?" className={inputClass} placeholder="What is this post about?" value={ai.brief} onChange={(e) => setAi({ ...ai, brief: e.target.value })} />
         <div className="flex flex-wrap gap-2 items-center">
-          <select className={`${inputClass} !w-auto`} value={ai.tone} onChange={(e) => setAi({ ...ai, tone: e.target.value })}>
+          <select aria-label="Tone" className={`${inputClass} !w-auto`} value={ai.tone} onChange={(e) => setAi({ ...ai, tone: e.target.value })}>
             {["friendly", "professional", "funny", "inspiring", "sales"].map((t) => <option key={t}>{t}</option>)}
           </select>
-          <select className={`${inputClass} !w-auto`} value={ai.language} onChange={(e) => setAi({ ...ai, language: e.target.value })}>
+          <select aria-label="Language" className={`${inputClass} !w-auto`} value={ai.language} onChange={(e) => setAi({ ...ai, language: e.target.value })}>
             {["English", "Hindi", "Hinglish", "Marathi", "Gujarati", "Tamil", "Telugu", "Bengali"].map((t) => <option key={t}>{t}</option>)}
           </select>
           <Button variant="primary" disabled={busy} onClick={write}>Write captions</Button>
@@ -182,14 +182,14 @@ export default function Composer({ connections, media, snippets, draft, setDraft
       </Card>
 
       <Card title="4. Write" hint="The main caption is used everywhere unless a platform below has its own.">
-        <input className={inputClass} placeholder="Title" maxLength={100} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
-        <textarea className={inputClass} rows={5} placeholder="Caption / description" maxLength={5000} value={draft.text}
+        <input aria-label="Title" className={inputClass} placeholder="Title" maxLength={100} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
+        <textarea aria-label="Caption / description" className={inputClass} rows={5} placeholder="Caption / description" maxLength={5000} value={draft.text}
           onChange={(e) => set({ text: e.target.value })} />
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
           <span className={draft.text.length > limit ? "text-rose-500" : ""}>{draft.text.length} / {limit}</span>
           <div className="flex gap-2">
             {snippets.length > 0 && (
-              <select className={`${inputClass} !w-auto !py-1`} value="" onChange={(e) => {
+              <select aria-label="Insert a saved snippet" className={`${inputClass} !w-auto !py-1`} value="" onChange={(e) => {
                 const found = snippets.find((s) => s.id === e.target.value);
                 if (found) set({ text: draft.text ? `${draft.text}\n${found.body}` : found.body });
               }}>
@@ -243,7 +243,7 @@ export default function Composer({ connections, media, snippets, draft, setDraft
 
       <Card title="5. Publish">
         <label className="text-xs text-zinc-500">Date and time (empty = post now)
-          <input type="datetime-local" className={inputClass} value={draft.when} onChange={(e) => set({ when: e.target.value })} />
+          <input aria-label="Date and time to publish" type="datetime-local" className={inputClass} value={draft.when} onChange={(e) => set({ when: e.target.value })} />
         </label>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" disabled={busy || !draft.targets.length} onClick={() => save("publish")}>

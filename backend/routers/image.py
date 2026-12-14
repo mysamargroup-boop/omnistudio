@@ -527,7 +527,7 @@ async def _generate_single_pass(req: ImageRequest, composed_prompt: str, seed_of
             except Exception as res_err:
                 logger.warning("Image resolution conformance warning: %s", res_err)
 
-        # Sync asset to Cloudflare R2 and Supabase Cloud
+        # Sync asset to Cloudflare R2 and the database
         if result.get("local_path"):
             try:
                 from services.storage_service import sync_and_save_asset

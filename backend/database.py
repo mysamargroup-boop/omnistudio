@@ -16,32 +16,8 @@ db_logger = logging.getLogger("omnistudio.db")
 
 DB_FILE = settings.OUTPUTS_PATH / "omnistudio.db"
 
-def is_supabase() -> bool:
-    return bool(settings.SUPABASE_URL and settings.SUPABASE_ANON_KEY and "supabase.co" in settings.SUPABASE_URL)
-
 def is_postgres() -> bool:
     return bool(settings.DATABASE_URL and settings.DATABASE_URL.startswith(("postgres://", "postgresql://")))
-
-def supabase_rest_request(endpoint: str, method: str = "GET", data: Optional[Any] = None) -> dict:
-    """Universal PostgREST connector for Supabase cloud tables"""
-    if not is_supabase():
-        return {"success": False, "error": "Supabase credentials not configured"}
-    url = f"{settings.SUPABASE_URL.rstrip('/')}/rest/v1/{endpoint}"
-    api_key = settings.SUPABASE_SERVICE_ROLE_KEY or settings.SUPABASE_ANON_KEY
-    headers = {
-        "apikey": api_key,
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates,return=representation"
-    }
-    body = json.dumps(data).encode("utf-8") if data is not None else None
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            content = resp.read().decode("utf-8")
-            return {"success": True, "status": resp.status, "data": json.loads(content) if content else []}
-    except Exception as e:
-        return {"success": False, "error": str(e)}
 
 def get_sqlite_conn():
     """Returns a raw SQLite connection. For new code, prefer `with db_session() as conn:`."""
@@ -89,8 +65,7 @@ def init_database():
                     conn.commit()
             finally:
                 conn.close()
-            provider_name = "Supabase PostgreSQL" if "supabase" in settings.DATABASE_URL.lower() else "PostgreSQL"
-            return {"success": True, "provider": provider_name, "status": "initialized"}
+            return {"success": True, "provider": "PostgreSQL", "status": "initialized"}
         except Exception as e:
             db_logger.error("Postgres init error: %s", e)
             return {"success": False, "error": str(e)}
@@ -353,39 +328,8 @@ def init_database():
             return {"success": False, "error": str(e)}
 
 def test_db_connection(url: Optional[str] = None) -> dict:
-    """Test connection latency to Supabase PostgreSQL, custom Postgres, or SQLite"""
-    # 1. Supabase Cloud Connection (Primary)
-    if is_supabase() and not url:
-        start = time.time()
-        res = supabase_rest_request("projects?limit=1")
-        latency_ms = round((time.time() - start) * 1000, 1)
-        project_ref = "unknown"
-        try:
-            from urllib.parse import urlparse
-            parsed = urlparse(settings.SUPABASE_URL)
-            if parsed.hostname and ".supabase.co" in parsed.hostname:
-                project_ref = parsed.hostname.split(".")[0]
-        except Exception:
-            pass
-        if res.get("success"):
-            return {
-                "success": True,
-                "provider": "Supabase Managed PostgreSQL (Project: Omni)",
-                "project_ref": project_ref,
-                "region": "auto-detected (configuration-only)",
-                "tables": ["projects", "assets", "generations", "director_logs", "studio_settings"],
-                "latency_ms": latency_ms,
-                "connected": True
-            }
-        else:
-            return {
-                "success": False,
-                "provider": "Supabase Cloud",
-                "error": res.get("error"),
-                "connected": False
-            }
-
-    # 2. Direct PostgreSQL Connection String (Optional)
+    """Test connection latency to a custom Postgres URL or the local SQLite database"""
+    # Direct PostgreSQL connection string (optional)
     target_url = url or settings.DATABASE_URL
     if target_url and target_url.startswith(("postgres://", "postgresql://")):
         start = time.time()
@@ -399,14 +343,7 @@ def test_db_connection(url: Optional[str] = None) -> dict:
             finally:
                 conn.close()
             latency_ms = round((time.time() - start) * 1000, 1)
-            is_supa_direct = "supabase" in target_url.lower()
-            is_neon = "neon" in target_url.lower() or "neon" in version.lower()
-            if is_supa_direct:
-                provider_name = "Supabase Managed PostgreSQL"
-            elif is_neon:
-                provider_name = "Neon Serverless PostgreSQL"
-            else:
-                provider_name = "PostgreSQL"
+            provider_name = "Neon Serverless PostgreSQL" if "neon" in (target_url + version).lower() else "PostgreSQL"
 
             return {
                 "success": True,
@@ -440,7 +377,7 @@ def test_db_connection(url: Optional[str] = None) -> dict:
         except Exception as e:
             return {"success": False, "error": str(e), "connected": False}
 
-# ─── Data Access Helpers (Universal: Supabase PostgreSQL + SQLite) ───
+# ─── Data Access Helpers (SQLite) ───
 
 def db_save_asset(
     asset_id: Optional[str] = None,
@@ -483,25 +420,7 @@ def db_save_asset(
         if key in kwargs and kwargs[key] is not None and key not in meta:
             meta[key] = kwargs[key]
 
-    # 1. Supabase Cloud Sync
-    if is_supabase():
-        payload = {
-            "id": actual_id,
-            "project_id": project_id,
-            "asset_type": actual_type,
-            "filename": actual_filename,
-            "url": actual_url,
-            "local_path": local_path,
-            "storage_provider": storage_provider,
-            "size_bytes": size_bytes,
-            "mime_type": mime_type,
-            "metadata": meta
-        }
-        res = supabase_rest_request("assets", method="POST", data=payload)
-        if not res.get("success"):
-            db_logger.warning("[Supabase Warning] Asset cloud sync: %s", res.get("error"))
-
-    # 2. Local SQLite Sync
+    # SQLite
     try:
         with db_session() as conn:
             cur = conn.cursor()
@@ -515,18 +434,8 @@ def db_save_asset(
         db_logger.error("[SQLite Error] Save asset: %s", e)
 
 def db_delete_asset(filename: str, asset_type: Optional[str] = None):
-    """Delete asset record from Supabase Cloud and local SQLite"""
-    # 1. Supabase Cloud Sync
-    if is_supabase():
-        try:
-            encoded_fn = urllib.parse.quote(filename)
-            res = supabase_rest_request(f"assets?filename=eq.{encoded_fn}", method="DELETE")
-            if not res.get("success"):
-                db_logger.warning("[Supabase Warning] Asset delete sync: %s", res.get("error"))
-        except Exception as e:
-            db_logger.warning("[Supabase Warning] Asset delete sync error: %s", e)
-
-    # 2. Local SQLite Sync
+    """Delete an asset record"""
+    # SQLite
     try:
         with db_session() as conn:
             cur = conn.cursor()
@@ -536,27 +445,8 @@ def db_delete_asset(filename: str, asset_type: Optional[str] = None):
         db_logger.error("[SQLite Error] Delete asset: %s", e)
 
 def db_set_asset_trashed(filename: str, trashed: bool = True):
-    """Update trash status in asset metadata across Supabase and SQLite"""
-    # 1. Supabase Cloud Sync
-    if is_supabase():
-        try:
-            encoded_fn = urllib.parse.quote(filename)
-            res = supabase_rest_request(f"assets?filename=eq.{encoded_fn}")
-            if res.get("success") and res.get("data"):
-                asset = res["data"][0]
-                meta = asset.get("metadata") or {}
-                if isinstance(meta, str):
-                    try:
-                        meta = json.loads(meta)
-                    except Exception:
-                        meta = {}
-                meta["trashed"] = trashed
-                meta["trashed_at"] = time.time() if trashed else None
-                supabase_rest_request(f"assets?filename=eq.{encoded_fn}", method="PATCH", data={"metadata": meta})
-        except Exception as e:
-            db_logger.warning("[Supabase Warning] Asset trash state sync error: %s", e)
-
-    # 2. Local SQLite Sync
+    """Update trash status in asset metadata"""
+    # SQLite
     try:
         with db_session() as conn:
             cur = conn.cursor()
@@ -579,7 +469,7 @@ def db_set_asset_trashed(filename: str, trashed: bool = True):
 # ─── Asset Favorites Helpers ───
 
 def db_toggle_favorite(filename: str, is_fav: Optional[bool] = None) -> bool:
-    """Toggle or explicitly set favorite status for an asset (Cloud + Local)"""
+    """Toggle or explicitly set favorite status for an asset """
     current_status = False
     try:
         with db_session() as conn:
@@ -595,13 +485,6 @@ def db_toggle_favorite(filename: str, is_fav: Optional[bool] = None) -> bool:
                 cur.execute("INSERT INTO asset_favorites (filename, is_favorite) VALUES (?, ?)", (filename, 1 if new_status else 0))
             conn.commit()
         
-        # Supabase sync if configured
-        if is_supabase():
-            try:
-                supabase_rest_request("asset_favorites", method="POST", data={"filename": filename, "is_favorite": 1 if new_status else 0})
-            except Exception as e:
-                db_logger.warning("[Supabase Warning] Favorite sync: %s", e)
-                
         return new_status
     except Exception as e:
         db_logger.error("[SQLite Error] Toggle favorite: %s", e)
@@ -609,16 +492,7 @@ def db_toggle_favorite(filename: str, is_fav: Optional[bool] = None) -> bool:
 
 def db_get_favorites() -> list[str]:
     """Get list of filenames marked as favorite"""
-    # 1. Supabase check
-    if is_supabase():
-        try:
-            res = supabase_rest_request("asset_favorites?is_favorite=eq.1&select=filename")
-            if res.get("success") and isinstance(res.get("data"), list):
-                return [r["filename"] for r in res["data"] if "filename" in r]
-        except Exception as e:
-            db_logger.warning("[Supabase Warning] Get favorites: %s", e)
-
-    # 2. SQLite local
+    # SQLite
     try:
         with db_session() as conn:
             cur = conn.cursor()
@@ -671,12 +545,6 @@ def db_create_collection(name: str, description: str = "") -> dict:
             cur.execute("INSERT INTO asset_collections (id, name, description) VALUES (?, ?, ?)", (coll_id, name, description))
             conn.commit()
         
-        if is_supabase():
-            try:
-                supabase_rest_request("asset_collections", method="POST", data={"id": coll_id, "name": name, "description": description})
-            except Exception as e:
-                db_logger.warning("[Supabase Warning] Create collection sync: %s", e)
-                
         return {"id": coll_id, "name": name, "description": description, "item_count": 0, "previews": []}
     except Exception as e:
         db_logger.error("[SQLite Error] Create collection: %s", e)
@@ -691,12 +559,6 @@ def db_delete_collection(collection_id: str) -> bool:
             cur.execute("DELETE FROM asset_collections WHERE id = ?", (collection_id,))
             conn.commit()
         
-        if is_supabase():
-            try:
-                supabase_rest_request(f"asset_collection_items?collection_id=eq.{collection_id}", method="DELETE")
-                supabase_rest_request(f"asset_collections?id=eq.{collection_id}", method="DELETE")
-            except Exception as e:
-                db_logger.warning("[Supabase Warning] Delete collection sync: %s", e)
         return True
     except Exception as e:
         db_logger.error("[SQLite Error] Delete collection: %s", e)
@@ -754,29 +616,7 @@ def db_save_generation(
     parameters: Optional[dict] = None,
     error_message: Optional[str] = None
 ):
-    # 1. Supabase Cloud Sync
-    if is_supabase():
-        payload = {
-            "id": generation_id,
-            "service_type": service_type,
-            "provider": provider,
-            "model_used": model_used,
-            "output_url": output_url,
-            "prompt": prompt,
-            "negative_prompt": negative_prompt,
-            "duration_sec": duration_sec,
-            "cost_usd": cost_usd,
-            "cost_inr": cost_inr,
-            "saved_usd": saved_usd,
-            "status": status,
-            "parameters": parameters or {},
-            "error_message": error_message
-        }
-        res = supabase_rest_request("generations", method="POST", data=payload)
-        if not res.get("success"):
-            db_logger.warning("[Supabase Warning] Generation cloud sync: %s", res.get("error"))
-
-    # 2. Local SQLite Sync
+    # SQLite
     try:
         with db_session() as conn:
             cur = conn.cursor()
@@ -842,21 +682,7 @@ def db_save_project(
     scenes_count: int = 1,
     metadata: Optional[dict] = None
 ):
-    """Save or update project in Supabase Cloud and local SQLite."""
-    if is_supabase():
-        payload = {
-            "id": project_id,
-            "title": title,
-            "topic": topic,
-            "style": style,
-            "status": status,
-            "scenes_count": scenes_count,
-            "metadata": metadata or {}
-        }
-        res = supabase_rest_request("projects", method="POST", data=payload)
-        if not res.get("success"):
-            db_logger.warning("[Supabase Warning] Save project: %s", res.get("error"))
-
+    """Save or update a project."""
     try:
         with db_session() as conn:
             cur = conn.cursor()
@@ -869,11 +695,8 @@ def db_save_project(
         db_logger.error("[SQLite Error] Save project: %s", e)
 
 def db_save_setting(key: str, value: str):
-    """Save studio setting to Supabase Cloud and local SQLite with at-rest encryption for secrets."""
+    """Save a studio setting; secrets are encrypted at rest."""
     stored_val = encrypt_secret(value) if is_sensitive_key(key) else value
-    if is_supabase() and not is_sensitive_key(key):
-        payload = {"setting_key": key, "setting_value": stored_val}
-        supabase_rest_request("studio_settings", method="POST", data=payload)
     try:
         with db_session() as conn:
             cur = conn.cursor()
@@ -888,7 +711,7 @@ def _readable(values: dict) -> dict:
 
 
 def db_get_all_settings() -> dict:
-    """Non-secret settings come from Supabase (if set up) and SQLite; secrets only from local SQLite."""
+    """All saved settings, with secrets decrypted."""
     settings_dict = {}
 
     def _value(k, val):
@@ -903,30 +726,11 @@ def db_get_all_settings() -> dict:
     except Exception as e:
         db_logger.error("[SQLite Settings Fetch Error] %s", e)
 
-    if is_supabase():
-        try:
-            res = supabase_rest_request("studio_settings?select=setting_key,setting_value")
-            if res.get("success") and isinstance(res.get("data"), list):
-                for row in res["data"]:
-                    k, val = row.get("setting_key"), row.get("setting_value")
-                    if not k or is_sensitive_key(k):
-                        continue
-                    if isinstance(val, str) and ((val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'"))):
-                        try:
-                            val = json.loads(val)
-                        except Exception:
-                            val = val.strip("\"'")
-                    settings_dict[k] = _value(k, val)
-        except Exception as e:
-            db_logger.warning("[Supabase Settings Fetch Warning] %s", e)
     return _readable(settings_dict)
 
 def db_save_api_key(service: str, key_value: str):
     """Save encrypted API key for a specific service at rest."""
     encrypted_val = encrypt_secret(key_value)
-    if is_supabase():
-        payload = {"service": service, "key_value": encrypted_val}
-        supabase_rest_request("api_keys", method="POST", data=payload)
     try:
         with db_session() as conn:
             cur = conn.cursor()
@@ -938,16 +742,6 @@ def db_save_api_key(service: str, key_value: str):
 def db_get_api_keys() -> dict[str, str]:
     """Fetch all API keys with transparent Fernet decryption (and legacy plaintext fallback)."""
     keys_dict = {}
-    if is_supabase():
-        try:
-            res = supabase_rest_request("api_keys?select=service,key_value")
-            if res.get("success") and isinstance(res.get("data"), list):
-                for row in res["data"]:
-                    keys_dict[row["service"]] = decrypt_secret(row.get("key_value", ""))
-                if keys_dict:
-                    return keys_dict
-        except Exception as e:
-            db_logger.warning("[Supabase api_keys Fetch Warning] %s", e)
     try:
         with db_session() as conn:
             cur = conn.cursor()
@@ -959,20 +753,8 @@ def db_get_api_keys() -> dict[str, str]:
     return keys_dict
 
 def db_rename_asset(old_filename: str, new_filename: str, media_type: str = "images") -> bool:
-    """Rename an asset record across local SQLite and Supabase Cloud"""
-    # 1. Supabase Cloud Sync
-    if is_supabase():
-        try:
-            encoded_old = urllib.parse.quote(old_filename)
-            new_url = f"/outputs/{media_type}/{new_filename}"
-            supabase_rest_request(f"assets?filename=eq.{encoded_old}", method="PATCH", data={
-                "filename": new_filename,
-                "url": new_url
-            })
-        except Exception as e:
-            db_logger.warning("[Supabase Warning] Asset rename sync: %s", e)
-
-    # 2. Local SQLite Sync
+    """Rename an asset record"""
+    # SQLite
     try:
         with db_session() as conn:
             cur = conn.cursor()
@@ -995,8 +777,8 @@ def db_rename_asset(old_filename: str, new_filename: str, media_type: str = "ima
 def load_settings_into_runtime():
     """
     Sync API keys with resilient hierarchy:
-    1. Supabase Cloud Database (Primary)
-    2. Fallback to local SQLite / VPS .env if Supabase is unavailable or key is unset
+    1. Keys saved from the admin panel (SQLite)
+    2. Otherwise the server .env
     """
     ALL_CRITICAL_KEYS = [
         "OPENAI_API_KEY", "ELEVENLABS_API_KEY", "REPLICATE_API_TOKEN", "GEMINI_API_KEY",
@@ -1011,7 +793,7 @@ def load_settings_into_runtime():
             db_val = db_settings.get(k)
             env_val = os.environ.get(k) or getattr(settings, k, "")
             
-            # Primary: Supabase DB if non-empty and not a placeholder/dummy key
+            # Saved key wins if non-empty and not a placeholder/dummy key
             is_dummy = isinstance(db_val, str) and (db_val.strip().startswith("sk-test-") or "test-key" in db_val.lower() or "test-openai" in db_val.lower())
             if db_val and isinstance(db_val, str) and db_val.strip() and not is_dummy:
                 final_val = db_val.strip()

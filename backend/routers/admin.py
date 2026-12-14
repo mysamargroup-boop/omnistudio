@@ -125,6 +125,16 @@ def remove_integration(provider: str, admin: dict = Depends(require_admin_token)
     return {"success": True}
 
 
+@router.post("/integrations/{provider}/check")
+def check_integration(provider: str):
+    if provider not in integrations.PROVIDERS or provider == "smtp":
+        raise HTTPException(status_code=404, detail="Unknown integration")
+    ok, message = integrations.verify(provider)
+    if not ok:
+        raise HTTPException(status_code=400, detail=message)
+    return {"success": True, "message": message}
+
+
 @router.post("/integrations/smtp/test")
 def test_email():
     ok, detail = send_mail(settings.ADMIN_EMAIL, "OmniStudio test email", "Approval emails are working.")

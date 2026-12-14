@@ -1,6 +1,8 @@
 """Developer-app credentials (entered once by the admin) and SMTP settings, encrypted at rest."""
 import json
 
+import httpx
+
 from config import settings
 from hub.db import row, run
 from services.encryption_service import decrypt_secret, encrypt_secret
@@ -55,6 +57,55 @@ def save_config(provider: str, values: dict) -> None:
 
 def delete_config(provider: str) -> None:
     run("DELETE FROM integration_apps WHERE provider = ?", (provider,))
+
+
+# Token endpoints used to check an app's ID and secret with a deliberately bogus code.
+TOKEN_URLS = {
+    "google": "https://oauth2.googleapis.com/token",
+    "microsoft": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    "linkedin": "https://www.linkedin.com/oauth/v2/accessToken",
+}
+BAD_CLIENT = ("invalid_client", "unauthorized_client", "client_id", "client secret", "client_secret",
+              "application with identifier")
+
+
+def verify(provider: str) -> tuple[bool, str]:
+    """Ask the provider whether the saved keys are accepted. No user account is involved."""
+    if not is_configured(provider):
+        return False, "Fill in every field and save first."
+    config = get_config(provider)
+    try:
+        with httpx.Client(timeout=20) as client:
+            if provider == "meta":
+                reply = client.get("https://graph.facebook.com/oauth/access_token", params={
+                    "client_id": config["client_id"], "client_secret": config["client_secret"],
+                    "grant_type": "client_credentials"})
+                ok = "access_token" in reply.json()
+                return ok, "Meta accepted the app ID and secret." if ok else reply.json().get("error", {}).get("message", "Rejected")
+            if provider in TOKEN_URLS:
+                reply = client.post(TOKEN_URLS[provider], data={
+                    "grant_type": "authorization_code", "code": "key-check-not-a-real-code",
+                    "client_id": config["client_id"], "client_secret": config["client_secret"],
+                    "redirect_uri": redirect_uri(provider)})
+                body = reply.json()
+                detail = f"{body.get('error', '')} {body.get('error_description', '')}".lower()
+                # "that code is wrong" (invalid_grant) means the ID and secret themselves were accepted
+                accepted = "invalid_grant" in detail
+                if not accepted and any(word in detail for word in BAD_CLIENT):
+                    return False, f"Rejected: {body.get('error_description') or body.get('error')}"
+                if accepted or "code" in detail:
+                    return True, "The ID and secret were accepted. Also add the redirect URI shown above in the developer console."
+                return False, f"Unexpected reply: {body.get('error_description') or body.get('error') or reply.status_code}"
+            if provider == "apify":
+                reply = client.get("https://api.apify.com/v2/users/me",
+                                   headers={"Authorization": f"Bearer {config['api_token']}"})
+            else:
+                reply = client.get("https://developers.hostinger.com/api/vps/v1/virtual-machines",
+                                   headers={"Authorization": f"Bearer {config['api_token']}"})
+            ok = reply.status_code == 200
+            return ok, "Token accepted." if ok else f"Rejected (HTTP {reply.status_code})."
+    except (httpx.HTTPError, ValueError) as exc:
+        return False, f"Could not reach the provider: {type(exc).__name__}"
 
 
 def describe() -> list[dict]:

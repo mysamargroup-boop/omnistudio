@@ -127,7 +127,7 @@ export default function SocialHubPage() {
   );
 
   const cloudPicker = (
-    <select className={inputClass} value={source} onChange={(e) => setSource(e.target.value)}>
+    <select aria-label="Storage to import from" className={inputClass} value={source} onChange={(e) => setSource(e.target.value)}>
       <option value="">Choose a connected drive...</option>
       {clouds.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
     </select>
@@ -186,7 +186,7 @@ export default function SocialHubPage() {
                   }, "Storage connected."); }}>
                   {([["name", "Label"], ["bucket", "Bucket"], ["access_key", "Access key"], ["secret_key", "Secret key"],
                     ["region", "Region (optional)"], ["endpoint", "Endpoint https://... (R2, Wasabi)"]] as const).map(([key, label]) => (
-                    <input key={key} className={inputClass} placeholder={label} type={key === "secret_key" ? "password" : "text"}
+                    <input aria-label={label} key={key} className={inputClass} placeholder={label} type={key === "secret_key" ? "password" : "text"}
                       required={["bucket", "access_key", "secret_key"].includes(key)} autoComplete="off"
                       value={s3[key]} onChange={(e) => setS3({ ...s3, [key]: e.target.value })} />
                   ))}
@@ -248,15 +248,15 @@ export default function SocialHubPage() {
       {tab === "automation" && (
         <>
           <Card title="Auto-post a cloud folder" hint="Every interval, the oldest file not yet posted goes to the selected accounts.">
-            <input className={inputClass} placeholder="Automation name" value={auto.name} onChange={(e) => setAuto({ ...auto, name: e.target.value })} />
+            <input aria-label="Automation name" className={inputClass} placeholder="Automation name" value={auto.name} onChange={(e) => setAuto({ ...auto, name: e.target.value })} />
             {cloudPicker}
             {source && <CloudBrowser connectionId={source}
               onFolder={(folder, folderPath) => setAuto((a) => ({ ...a, folder, folderPath }))} />}
             <p className="text-xs">Watching: <b>{auto.folderPath}</b></p>
-            <textarea className={inputClass} rows={3} value={auto.caption} onChange={(e) => setAuto({ ...auto, caption: e.target.value })} />
+            <textarea aria-label="Automation caption" className={inputClass} rows={3} value={auto.caption} onChange={(e) => setAuto({ ...auto, caption: e.target.value })} />
             <p className="text-[11px] text-zinc-500">{"{filename}"} is replaced by the file name.</p>
             <label className="text-xs text-zinc-500">Post one file every (hours)
-              <input type="number" min={1} max={720} className={inputClass} value={auto.every_hours}
+              <input aria-label="Hours between posts" type="number" min={1} max={720} className={inputClass} value={auto.every_hours}
                 onChange={(e) => setAuto({ ...auto, every_hours: Number(e.target.value) })} />
             </label>
             {targetPicker}

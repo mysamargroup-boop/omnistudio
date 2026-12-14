@@ -415,7 +415,7 @@ async def safe_permanent_delete(media_type: str, filename: str, from_trash: bool
         object_name = f"{norm_type}/{target_name}"
         await delete_file_from_r2(object_name)
 
-        # Supabase Cloud & SQLite DB delete
+        # Database delete
         db_delete_asset(filename=target_name, asset_type=norm_type)
         if target_name != filename:
             db_delete_asset(filename=filename, asset_type=norm_type)

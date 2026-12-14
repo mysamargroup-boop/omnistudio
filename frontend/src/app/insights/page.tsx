@@ -124,7 +124,7 @@ export default function InsightsPage() {
       <Card title="Your connected account" hint="Full data: reach, saves, shares and audience. Needs a Business or Creator account linked to a Facebook Page.">
         <div className="flex flex-wrap gap-2">
           {accounts.length > 0 && (
-            <select className={`${inputClass} !w-auto`} value={choice} onChange={(e) => setChoice(e.target.value)}>
+            <select aria-label="Instagram account" className={`${inputClass} !w-auto`} value={choice} onChange={(e) => setChoice(e.target.value)}>
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           )}
@@ -134,7 +134,7 @@ export default function InsightsPage() {
       </Card>
       <Card title="Any public profile" hint={publicLookup ? "Public data only: followers and the latest posts." : "Not switched on by the admin yet."}>
         <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); analyse({ username }); }}>
-          <input className={`${inputClass} !w-64`} placeholder="username" value={username} onChange={(e) => setUsername(e.target.value)} />
+          <input aria-label="username" className={`${inputClass} !w-64`} placeholder="username" value={username} onChange={(e) => setUsername(e.target.value)} />
           <Button type="submit" variant="primary" disabled={busy || !publicLookup || !username}>Analyse profile</Button>
         </form>
       </Card>
@@ -162,7 +162,7 @@ export default function InsightsPage() {
           </Card>
           <Card title="AI report" hint="Written with your own AI key.">
             <div className="flex flex-wrap gap-2">
-              <select className={`${inputClass} !w-auto`} value={language} onChange={(e) => setLanguage(e.target.value)}>
+              <select aria-label="Report language" className={`${inputClass} !w-auto`} value={language} onChange={(e) => setLanguage(e.target.value)}>
                 {["Hinglish", "Hindi", "English"].map((l) => <option key={l}>{l}</option>)}
               </select>
               <Button variant="primary" disabled={busy} onClick={() => run(async () => {

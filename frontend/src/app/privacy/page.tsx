@@ -39,7 +39,7 @@ export default function PrivacyPolicyPage() {
             <Lock className="w-5 h-5 text-sky-500" />
             <h3 className="text-sm font-bold font-heading text-zinc-900 dark:text-white">Zero Cloud Snooping</h3>
             <p className="text-xs text-zinc-500 leading-relaxed">
-              Your API keys and generated media are stored directly in your private database (Supabase Cloud / SQLite) and Cloudflare R2 bucket.
+              Your API keys and generated media are stored directly in your private database (SQLite on our own server) and Cloudflare R2 bucket.
             </p>
           </div>
 
@@ -95,6 +95,25 @@ export default function PrivacyPolicyPage() {
             </h2>
             <p>
               Assets moved to the Trash Bin remain recoverable until you trigger a Permanent Delete or Empty Trash action. Once purged, the underlying files are permanently unlinked from disk and removed from SQLite and Cloudflare R2.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-sm font-bold font-heading text-zinc-950 dark:text-zinc-200 uppercase tracking-wider font-mono">
+              5. Connected Google, Meta, LinkedIn and Microsoft Accounts
+            </h2>
+            <p>
+              Data received from these services is used only to show your connected accounts and files, publish what you ask us to publish, and show your own analytics. It is not sold, used for advertising, or used to train AI models. OmniStudio&apos;s use of information received from Google APIs adheres to the{" "}
+              <a className="underline" href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements. If you use an AI helper with your own key, the text you submit to it is sent to that AI provider.
+            </p>
+          </section>
+
+          <section className="space-y-2" id="data-deletion">
+            <h2 className="text-sm font-bold font-heading text-zinc-950 dark:text-zinc-200 uppercase tracking-wider font-mono">
+              6. How to Delete Your Data
+            </h2>
+            <p>
+              Open Social Hub, then Accounts, and press Disconnect to delete that account&apos;s access tokens. You can also remove access from your Google, Facebook, LinkedIn or Microsoft security settings. To delete your OmniStudio account and all its files, ask the admin of this site; deletion removes your profile, tokens, posts and uploads.
             </p>
           </section>
         </div>

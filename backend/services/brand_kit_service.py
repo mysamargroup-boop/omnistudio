@@ -5,7 +5,7 @@ Handles storage, retrieval, and prompt injection for Brand Assets:
 - Multi-Logo Variants (Primary Logo, Dark Mode Logo, App Icon / Watermark)
 - Color Palettes & Typography
 - Brand Aesthetic Rules & Negative Guidelines
-- Dual-persistence: Local SQLite + Supabase Cloud PostgREST
+- Dual-persistence: SQLite + a local JSON cache
 """
 
 import json
@@ -61,7 +61,7 @@ DEFAULT_MULTI_BRAND_STORE: Dict[str, Any] = {
 }
 
 def _get_db_store() -> Dict[str, Any]:
-    """Reads brand kit profiles from database (SQLite / Supabase)."""
+    """Reads brand kit profiles from database (SQLite)."""
     try:
         from database import get_db_cursor
         with get_db_cursor() as cur:
@@ -100,7 +100,7 @@ def _get_db_store() -> Dict[str, Any]:
     return DEFAULT_MULTI_BRAND_STORE.copy()
 
 def _save_db_store(store: Dict[str, Any]) -> None:
-    """Saves brand kit profiles into database (SQLite & Supabase PostgREST) and writes local cache."""
+    """Saves brand kit profiles into database (SQLite) and writes local cache."""
     # 1. Save to SQLite database
     try:
         from database import get_db_cursor
@@ -116,18 +116,7 @@ def _save_db_store(store: Dict[str, Any]) -> None:
     except Exception as e:
         logger.error("Failed to save brand_kit_profiles to SQLite: %s", e)
 
-    # 2. Dual-write to Supabase Cloud if configured
-    try:
-        from database import is_supabase, supabase_rest_request
-        if is_supabase():
-            supabase_rest_request("studio_settings", "POST", {
-                "setting_key": "brand_kit_profiles",
-                "setting_value": store
-            })
-    except Exception as e:
-        logger.warning("Failed to sync brand_kit_profiles to Supabase: %s", e)
-
-    # 3. Write local file cache
+    # 2. Write local file cache
     try:
         with open(BRAND_KIT_CACHE_FILE, "w", encoding="utf-8") as f:
             json.dump(store, f, indent=2, ensure_ascii=False)

@@ -303,8 +303,8 @@ async def execute_pipeline_core(req: PipelineRequest, progress_callback=None) ->
 
     final_url = f"/outputs/final/{final_filename}"
 
-    # Step 7: Dual-Sync to Cloudflare R2 and Supabase
-    await notify("cloud_sync", 96, 4, "Dual-syncing project & master video to Supabase and Vault...")
+    # Step 7: Sync to Cloudflare R2 and the database
+    await notify("cloud_sync", 96, 4, "Saving project & master video to the Vault...")
     try:
         from services.storage_service import sync_and_save_asset
         synced = await sync_and_save_asset(
@@ -317,7 +317,7 @@ async def execute_pipeline_core(req: PipelineRequest, progress_callback=None) ->
     except Exception as e:
         logger.warning("Failed to sync final video asset: %s", e)
 
-    # Save Project Record to Supabase & SQLite
+    # Save project record
     try:
         from database import db_save_project
         db_save_project(

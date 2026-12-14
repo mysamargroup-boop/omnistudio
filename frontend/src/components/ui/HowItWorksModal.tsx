@@ -137,7 +137,7 @@ const GUIDE_STEPS = [
   {
     id: 5,
     title: "5. Dual Storage & Resilient BYOK",
-    subtitle: "Hostinger NVMe speed + Cloudflare R2 backup + Supabase fail-safe",
+    subtitle: "Hostinger NVMe speed + Cloudflare R2 backup + daily database snapshots",
     icon: HardDrive,
     tag: "ENTERPRISE SECURITY",
     summary:
@@ -149,7 +149,7 @@ const GUIDE_STEPS = [
       },
       {
         name: "Fail-Safe Key Hierarchy",
-        desc: "Backend queries Supabase cloud database first. If Supabase is offline or a key is missing, it falls back to local VPS .env without downtime.",
+        desc: "Keys saved in the admin panel are used first; if a key is missing, the server .env is used.",
       },
       {
         name: "Live Security Transparency",
@@ -161,7 +161,7 @@ const GUIDE_STEPS = [
       },
     ],
     proTip:
-      "You can add or update your keys anytime in Settings (/settings) — changes sync instantly across Supabase and VPS runtime.",
+      "You can add or update your keys anytime in Settings (/settings) — changes apply to the running server at once.",
   },
 ];
 

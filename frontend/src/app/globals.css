@@ -768,3 +768,14 @@ code, pre, kbd, .font-mono {
 }
 
 
+
+/* Phones: fingers need bigger targets and nothing should be smaller than 12px. */
+@media (max-width: 768px) {
+  button:not([role="switch"]), select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), nav a, aside a {
+    min-height: 40px;
+  }
+  .text-\[8px\], .text-\[9px\], .text-\[10px\], .text-\[11px\] {
+    font-size: 12px !important;
+    line-height: 1.35;
+  }
+}

@@ -3,6 +3,19 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   compress: true,
+  poweredByHeader: false,
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      ],
+    }];
+  },
   images: {
     formats: ['image/avif', 'image/webp'],
     remotePatterns: [
@@ -33,18 +46,6 @@ const nextConfig: NextConfig = {
       {
         source: "/outputs/:path*",
         destination: `${backendUrl}/outputs/:path*`,
-      },
-      {
-        source: "/docs",
-        destination: `${backendUrl}/docs`,
-      },
-      {
-        source: "/redoc",
-        destination: `${backendUrl}/redoc`,
-      },
-      {
-        source: "/openapi.json",
-        destination: `${backendUrl}/openapi.json`,
       },
     ];
   },

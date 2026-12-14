@@ -101,8 +101,8 @@ jobs:
             docker logs --tail 40 omnistudio-omni-backend-1 || true
             
             echo "Probing container connectivity locally on VPS..."
-            curl -IsS http://localhost:3060 | head -n 5 || true
-            curl -IsS http://localhost:8050/api/health | head -n 5 || true
-            curl -IsS http://localhost:8050/api/ping | head -n 5 || true
+            curl -IsS http://172.16.0.1:3060 | head -n 5 || true
+            curl -IsS http://172.16.0.1:8050/api/health | head -n 5 || true
+            curl -IsS http://172.16.0.1:8050/api/ping | head -n 5 || true
             
             echo "Deployment Completed Successfully!"

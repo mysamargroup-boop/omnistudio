@@ -215,7 +215,7 @@ async def _execute_generate_voice(req: VoiceRequest):
             "local_path": str(local_path), "model": f"Edge TTS ({edge_voice})"
         }
 
-    # Sync to Cloudflare R2 and Supabase Cloud
+    # Sync to Cloudflare R2 and the database
     if res.get("local_path"):
         try:
             from services.storage_service import sync_and_save_asset

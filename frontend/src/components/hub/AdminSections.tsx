@@ -31,11 +31,11 @@ export function AdminSignIn() {
           <OmniLogo size={40} />
           <h1 className="text-lg font-extrabold">Admin {setup ? "setup" : "sign in"}</h1>
         </div>
-        {setup && <input className={inputClass} placeholder="Your name" required {...field("name")} />}
-        <input className={inputClass} type="email" placeholder="Admin email" required autoComplete="email" {...field("email")} />
-        <input className={inputClass} type="password" placeholder="Password" required minLength={setup ? 10 : undefined}
+        {setup && <input aria-label="Your name" className={inputClass} placeholder="Your name" required {...field("name")} />}
+        <input aria-label="Admin email" className={inputClass} type="email" placeholder="Admin email" required autoComplete="email" {...field("email")} />
+        <input aria-label="Password" className={inputClass} type="password" placeholder="Password" required minLength={setup ? 10 : undefined}
           autoComplete={setup ? "new-password" : "current-password"} {...field("password")} />
-        {setup && <input className={inputClass} type="password" placeholder="Server setup code" required {...field("setup_code")} />}
+        {setup && <input aria-label="Server setup code" className={inputClass} type="password" placeholder="Server setup code" required {...field("setup_code")} />}
         <Button type="submit" variant="primary" className="w-full py-2.5" disabled={busy}>
           {setup ? "Create admin account" : "Sign in"}
         </Button>
@@ -71,7 +71,7 @@ export function ServerKeys() {
           <p className="text-xs"><b>{k.label}</b> {k.masked && <span className="text-zinc-500">{k.masked}</span>}{" · "}
             <a className="underline" href={k.get_key} target="_blank" rel="noreferrer">get a key</a></p>
           <div className="flex flex-wrap gap-2">
-            <input className={`${inputClass} !w-72`} type="password" autoComplete="off" placeholder="New key"
+            <input aria-label="New key" className={`${inputClass} !w-72`} type="password" autoComplete="off" placeholder="New key"
               value={values[k.name] ?? ""} onChange={(e) => setValues({ ...values, [k.name]: e.target.value })} />
             <Button variant="primary" disabled={busy || !values[k.name]} onClick={() => run(async () => {
               await request(`/api/admin/keys/${k.name}`, "PUT", { value: values[k.name] });
@@ -164,7 +164,7 @@ export function ServerUsage() {
       )}
       <Card title="Hostinger VPS" hint={host?.configured === false ? "Add a Hostinger API token in Integrations to see your plan and history." : "From the Hostinger API."}>
         {host?.configured && (
-          <select className={`${inputClass} !w-auto`} value={period} onChange={(e) => setPeriod(e.target.value)}>
+          <select aria-label="Usage period" className={`${inputClass} !w-auto`} value={period} onChange={(e) => setPeriod(e.target.value)}>
             <option value="daily">Last day</option><option value="weekly">Last week</option><option value="monthly">Last month</option>
           </select>
         )}
@@ -201,7 +201,7 @@ export function Backups() {
         Back up now
       </Button>
       <label className="block text-xs text-zinc-500">Also copy each backup to your own S3 storage (safer: survives a server failure)
-        <select className={inputClass} value={offsite} onChange={(e) => run(async () => {
+        <select aria-label="Off-site backup storage" className={inputClass} value={offsite} onChange={(e) => run(async () => {
           await request("/api/admin/backups-offsite", "PUT", { connection_id: e.target.value });
           await load();
         }, "Saved.")}>

@@ -27,10 +27,9 @@ def create_system_backup() -> Dict[str, Any]:
     """
     Creates an atomic, consistent backup of OmniStudio:
     1. Safe SQLite online snapshot (using official sqlite3.backup API)
-    2. Supabase PostgreSQL cloud table export (JSON dump)
-    3. Metadata manifest (row counts, checksums, timestamps)
-    4. Compresses into timestamped .tar.gz archive
-    5. Prunes backups older than retention window (7 days)
+    2. Metadata manifest (row counts, checksums, timestamps)
+    3. Compresses into timestamped .tar.gz archive
+    4. Prunes backups older than retention window (7 days)
     """
     ensure_backup_dir()
     timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -45,7 +44,6 @@ def create_system_backup() -> Dict[str, Any]:
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "version": "5.0.0",
         "sqlite_tables": {},
-        "supabase_tables": {},
         "status": "in_progress"
     }
 
@@ -74,27 +72,6 @@ def create_system_backup() -> Dict[str, Any]:
             inspect_conn.close()
             manifest["sqlite_size_bytes"] = target_sqlite_file.stat().st_size
 
-        # ── 2. Supabase Cloud Tables Export ──
-        from database import is_supabase, supabase_rest_request
-        supabase_dump = {}
-        if is_supabase():
-            cloud_tables = ["projects", "assets", "generations", "director_logs", "studio_settings", "profiles", "characters"]
-            for tbl in cloud_tables:
-                try:
-                    res = supabase_rest_request(f"{tbl}?limit=1000")
-                    if res.get("success") and isinstance(res.get("data"), list):
-                        supabase_dump[tbl] = res["data"]
-                        manifest["supabase_tables"][tbl] = len(res["data"])
-                except Exception as e:
-                    logger.warning("Supabase table export error for %s: %s", tbl, e)
-            
-            supabase_dump_file = staging_dir / "supabase_data.json"
-            with open(supabase_dump_file, "w", encoding="utf-8") as f:
-                json.dump(supabase_dump, f, indent=2)
-            manifest["supabase_exported"] = True
-        else:
-            manifest["supabase_exported"] = False
-
         manifest["status"] = "success"
         manifest_file = staging_dir / "manifest.json"
         with open(manifest_file, "w", encoding="utf-8") as f:
@@ -120,8 +97,7 @@ def create_system_backup() -> Dict[str, Any]:
             "path": str(final_archive_path),
             "size_mb": manifest["archive_size_mb"],
             "timestamp": manifest["timestamp"],
-            "sqlite_tables": manifest["sqlite_tables"],
-            "supabase_tables": manifest["supabase_tables"]
+            "sqlite_tables": manifest["sqlite_tables"]
         }
 
     except Exception as e:

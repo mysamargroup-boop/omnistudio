@@ -25,9 +25,9 @@ export default function AiKeys() {
             <a className="underline" href={p.get_key} target="_blank" rel="noreferrer">get a key</a>
           </p>
           <div className="grid sm:grid-cols-2 gap-2">
-            <input className={inputClass} type="password" autoComplete="off" placeholder="Paste API key"
+            <input aria-label="Paste API key" className={inputClass} type="password" autoComplete="off" placeholder="Paste API key"
               value={values[p.id]?.key ?? ""} onChange={(e) => setValues({ ...values, [p.id]: { ...values[p.id], key: e.target.value } })} />
-            <input className={inputClass} placeholder={`Model (default ${p.default_model})`}
+            <input aria-label={`Model (default ${p.default_model})`} className={inputClass} placeholder={`Model (default ${p.default_model})`}
               value={values[p.id]?.model ?? p.model} onChange={(e) => setValues({ ...values, [p.id]: { ...values[p.id], model: e.target.value } })} />
           </div>
           <div className="flex gap-2">

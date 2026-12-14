@@ -65,7 +65,7 @@ export default function DeleteConfirmModal({
   const defaultDescription = isRestore
     ? "These assets will be restored to your active vault and available across all creative studios."
     : isPermanent
-    ? "Warning: This action is irreversible. Selected files will be permanently erased from your local hardware vault, Supabase database, and cloud storage."
+    ? "Warning: This action is irreversible. Selected files will be permanently erased from your local hardware vault, database, and cloud storage."
     : "Assets will be safely moved to the Trash bin. You can restore them back to your vault anytime or permanently delete them later.";
 
   return (

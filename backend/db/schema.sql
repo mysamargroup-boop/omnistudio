@@ -1,5 +1,5 @@
 -- ==============================================================================
--- OmniStudio AI — Production Database Schema for Supabase PostgreSQL
+-- OmniStudio AI — Production Database Schema for PostgreSQL (optional; SQLite is the default)
 -- Project: Omni (lsttnpynhwtpkzfbfntf)
 -- Region: ap-south-1 (Mumbai)
 -- Description: Complete standalone schema covering all 16 tables, indexes,

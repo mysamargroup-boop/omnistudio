@@ -12,6 +12,28 @@ interface Field { name: string; secret: boolean; set: boolean; value: string }
 interface Integration { provider: string; label: string; console: string; configured: boolean; redirect_uri: string | null; fields: Field[] }
 interface Event { actor: string; action: string; target: string; created_at: string }
 
+// What the admin has to do once on each provider's site, in order.
+const STEPS: Record<string, string[]> = {
+  google: ["Create a project, then enable YouTube Data API v3 and Google Drive API.",
+    "OAuth consent screen: External, add your domain and the /privacy and /terms links.",
+    "Credentials, Create OAuth client ID, type Web application, paste the redirect URI below.",
+    "Add your users as test users until Google verifies the app."],
+  meta: ["Create an app of type Business and add the Facebook Login product.",
+    "Paste the redirect URI below under Valid OAuth Redirect URIs.",
+    "Set the privacy policy URL to your /privacy page.",
+    "Until App Review passes, only people added as testers in the app can connect."],
+  linkedin: ["Create an app linked to your LinkedIn company page.",
+    "Request the products Share on LinkedIn and Sign In with LinkedIn using OpenID Connect.",
+    "Auth tab: paste the redirect URI below."],
+  microsoft: ["App registrations, New registration, any organisation and personal accounts.",
+    "Redirect URI: platform Web, paste the one below.",
+    "Certificates & secrets: create a client secret and copy its Value, not its ID."],
+  smtp: ["For Gmail: host smtp.gmail.com, port 587, username and from address your Gmail.",
+    "Turn on 2-step verification and create an App password; use that as the password."],
+  apify: ["Create a free account and copy the API token from Settings, Integrations."],
+  hostinger: ["hPanel, Profile, API: create a token and paste it here."],
+};
+
 export default function HqPage() {
   const { user, loading, isAdmin, signOut } = useAuth();
   if (loading) return <p className="p-10 text-center text-xs text-zinc-500">Loading...</p>;
@@ -115,7 +137,7 @@ function Panel() {
                     if (data.activation_code) window.setTimeout(() => showCode(u.email, data.activation_code as string));
                   }, "New code emailed.")}>New code</Button>
                 )}
-                <select className={`${inputClass} !w-auto`} value={u.role} disabled={busy}
+                <select aria-label={`Role of ${u.name}`} className={`${inputClass} !w-auto`} value={u.role} disabled={busy}
                   onChange={(e) => (e.target.value !== "admin" || window.confirm(`Make ${u.email} an admin? They get full control, including API keys.`))
                     && update(u.id, { role: e.target.value }, "Role changed; permissions reset to that role.")}>
                   {Object.keys(roles).map((r) => <option key={r} value={r}>{r}</option>)}
@@ -155,10 +177,15 @@ function Panel() {
           <p className="text-xs">
             <a className="underline text-emerald-600" href={item.console} target="_blank" rel="noreferrer">Open developer console</a>
           </p>
-          {item.redirect_uri && <p className="text-xs break-all">Redirect URI to register: <code className="select-all">{item.redirect_uri}</code></p>}
+          {item.redirect_uri && <p className="text-xs break-all">Redirect URI to register: <code className="select-all">{item.redirect_uri}</code>{" "}
+            <Button className="!py-1" onClick={() => run(() => navigator.clipboard.writeText(item.redirect_uri!), "Redirect URI copied.")}>Copy</Button></p>}
+          <details className="text-xs text-zinc-500">
+            <summary className="cursor-pointer font-bold">How to get these</summary>
+            <ol className="list-decimal pl-5 pt-2 space-y-1">{(STEPS[item.provider] ?? []).map((s) => <li key={s}>{s}</li>)}</ol>
+          </details>
           <div className="grid sm:grid-cols-2 gap-2">
             {item.fields.map((f) => (
-              <input key={f.name} className={inputClass} type={f.secret ? "password" : "text"} autoComplete="off"
+              <input aria-label={`${f.name.replace("_", " ")}${f.set && f.secret ? " (saved)" : ""}`} key={f.name} className={inputClass} type={f.secret ? "password" : "text"} autoComplete="off"
                 placeholder={`${f.name.replace("_", " ")}${f.set && f.secret ? " (saved)" : ""}`}
                 value={values[item.provider]?.[f.name] ?? f.value}
                 onChange={(e) => setValues({ ...values, [item.provider]: { ...values[item.provider], [f.name]: e.target.value } })} />
@@ -170,6 +197,12 @@ function Panel() {
               setValues({ ...values, [item.provider]: {} });
               await loadIntegrations();
             }, "Saved.")}>Save</Button>
+            {item.provider !== "smtp" && item.configured && (
+              <Button disabled={busy} onClick={() => run(async () => {
+                const reply = await request<{ message: string }>(`/api/admin/integrations/${item.provider}/check`, "POST");
+                setMessage({ text: reply.message });
+              })}>Test keys</Button>
+            )}
             {item.provider === "smtp" && item.configured && (
               <Button disabled={busy} onClick={() => run(() => request("/api/admin/integrations/smtp/test", "POST"), "Test email sent.")}>
                 Send test email
