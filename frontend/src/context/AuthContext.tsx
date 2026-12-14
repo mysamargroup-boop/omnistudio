@@ -40,9 +40,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const data = await request<{ user: StudioUser }>("/api/accounts/me");
       setUser(data.user);
     } catch (err) {
-      // Keep the token on network trouble; drop it only when the server refuses it.
-      if (err instanceof ApiError && (err.status === 401 || err.status === 400)) setToken(null);
-      setUser(null);
+      // A restart or network blip must not sign anyone out; drop the session only when the server refuses it.
+      if (err instanceof ApiError && (err.status === 401 || err.status === 400)) {
+        setToken(null);
+        setUser(null);
+      }
     }
     setLoading(false);
   }, []);
