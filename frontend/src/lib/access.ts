@@ -26,3 +26,8 @@ export function routePermission(path: string): string {
   const match = ROUTES.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`));
   return match ? match[1] : "studio.*";
 }
+
+export function landingPage(can: (permission: string) => boolean) {
+  if (can("studio.*")) return "/";
+  return ["/social", "/editor", "/insights", "/account"].find((path) => can(routePermission(path))) ?? "/account";
+}

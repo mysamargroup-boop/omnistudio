@@ -6,6 +6,7 @@ GRANTABLE: dict[str, str] = {
     "cloud.connect": "Connect Google Drive / OneDrive / S3",
     "tools.editor": "Video Editor (trim, resize, text, music; no AI generation)",
     "social.analytics": "Instagram analysis",
+    "social.report": "Publishing report and CSV export (requires Social Hub)",
     "studio.image": "Image and Character Studio (spends AI credits)",
     "studio.video": "Video Studio (spends AI credits)",
     "studio.voice": "Voice Studio (spends AI credits)",
@@ -22,7 +23,7 @@ GRANTABLE: dict[str, str] = {
 ROLES: dict[str, list[str]] = {
     "admin": ["*"],
     "member": ["social.publish", "social.connect", "cloud.connect", "tools.editor", "social.analytics"],
-    "creator": [p for p in GRANTABLE if p != "studio.analytics"],
+    "creator": [p for p in GRANTABLE if p not in ("studio.analytics", "social.report")],
 }
 
 ADMIN_ONLY = "admin"

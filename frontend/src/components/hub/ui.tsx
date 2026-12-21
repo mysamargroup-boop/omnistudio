@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Eye, EyeOff } from "lucide-react";
+import SocialIcon from "@/components/social/SocialIcons";
 import ModernSelect from "@/components/ui/ModernSelect";
 import { cn } from "@/lib/utils";
 
@@ -28,11 +29,11 @@ export function Button({
   );
 }
 
-export function Card({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+export function Card({ title, hint, children }: { title: React.ReactNode; hint?: string; children: React.ReactNode }) {
   return (
     <section className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-white/[0.02] p-4 sm:p-5 space-y-3">
       <div>
-        <h2 className="text-sm font-bold text-zinc-900 dark:text-white">{title}</h2>
+        <h2 className="flex items-center gap-2 text-base font-bold text-zinc-900 dark:text-white">{title}</h2>
         {hint && <p className="text-xs text-zinc-500 mt-0.5">{hint}</p>}
       </div>
       {children}
@@ -42,15 +43,16 @@ export function Card({ title, hint, children }: { title: string; hint?: string; 
 
 export function Tabs<T extends string>({ tabs, active, onChange }: { tabs: [T, string][]; active: T; onChange: (t: T) => void }) {
   return (
-    <div className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-zinc-200 dark:border-white/10">
+    <div className="flex flex-wrap gap-1 rounded-2xl border border-zinc-200 bg-[var(--bg-secondary)] p-1.5 dark:border-white/10">
       {tabs.map(([key, label]) => (
         <button
           key={key}
           type="button"
+          aria-pressed={active === key}
           onClick={() => onChange(key)}
           className={cn(
-            "px-3.5 py-2 text-xs font-bold whitespace-nowrap border-b-2 -mb-px cursor-pointer",
-            active === key ? "border-emerald-500 text-zinc-900 dark:text-white" : "border-transparent text-zinc-500"
+            "flex-auto rounded-xl px-3 py-2.5 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors",
+            active === key ? "bg-emerald-700 text-white shadow-sm" : "text-zinc-600 dark:text-zinc-300 hover:bg-zinc-500/10"
           )}
         >
           {label}
@@ -109,8 +111,10 @@ export function Select({ value, onChange, children, className, disabled, "aria-l
   "aria-label"?: string;
 }) {
   const options = React.Children.toArray(children).filter(React.isValidElement).map((child) => {
-    const props = child.props as { value?: string | number; children?: React.ReactNode };
-    return { value: String(props.value ?? optionText(props.children)), label: optionText(props.children) };
+    const props = child.props as { value?: string | number; children?: React.ReactNode; "data-platform"?: string };
+    const platform = props["data-platform"];
+    return { value: String(props.value ?? optionText(props.children)), label: optionText(props.children),
+      icon: platform ? function ProviderIcon() { return <SocialIcon platform={platform} size={20} />; } : undefined };
   });
   const compact = className?.includes("!w-auto");
   return (

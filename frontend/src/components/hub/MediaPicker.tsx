@@ -36,7 +36,7 @@ export default function MediaPicker({ clouds, run, busy, onAdded }: {
       {clouds.length > 0 && (
         <Select aria-label="Storage to import from" className={inputClass} value={source} onChange={(e) => setSource(e.target.value)}>
           <option value="">Import from a connected drive...</option>
-          {clouds.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {clouds.map((c) => <option key={c.id} data-platform={c.platform} value={c.id}>{c.name}</option>)}
         </Select>
       )}
       {source && (

@@ -1,5 +1,8 @@
 "use client";
 
+import SocialIcon from "@/components/social/SocialIcons";
+import { useAuth } from "@/context/AuthContext";
+
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { request } from "@/lib/session";
@@ -57,6 +60,7 @@ function Posts({ title, posts }: { title: string; posts: PostStat[] }) {
 }
 
 export default function InsightsPage() {
+  const { can } = useAuth();
   const [accounts, setAccounts] = useState<Connection[]>([]);
   const [publicLookup, setPublicLookup] = useState(false);
   const [choice, setChoice] = useState("");
@@ -118,7 +122,7 @@ export default function InsightsPage() {
     <div className="space-y-4 max-w-4xl w-full mx-auto">
       <div>
         <h1 className="text-lg font-extrabold text-zinc-900 dark:text-white">Instagram analysis</h1>
-        <p className="text-xs text-zinc-500">No API keys needed: connect with Instagram&apos;s own window, or look up a public profile.</p>
+        <p className="text-xs text-zinc-500">{can("social.publish") && can("social.connect") ? "Connect an Instagram professional account to review its performance." : "Review your available Instagram reports."}</p>
       </div>
       <Notice message={message} />
       <Card title="Your connected account" hint="Full data: reach, saves, shares and audience. Needs a Business or Creator account linked to a Facebook Page.">
@@ -129,7 +133,8 @@ export default function InsightsPage() {
             </Select>
           )}
           {choice && <Button variant="primary" disabled={busy} onClick={() => analyse({ connection_id: choice })}>Analyse</Button>}
-          <Button disabled={busy} onClick={connect}>Connect Instagram</Button>
+          {can("social.publish") && can("social.connect") &&
+            <Button className="inline-flex items-center gap-2" disabled={busy} onClick={connect}><SocialIcon platform="instagram" size={24} />Connect Instagram</Button>}
         </div>
       </Card>
       <Card title="Any public profile" hint={publicLookup ? "Public data only: followers and the latest posts." : "Not switched on by the admin yet."}>
@@ -185,7 +190,7 @@ export default function InsightsPage() {
           ))}
           <Posts title="Top posts" posts={report.top_posts} />
           <Posts title="Weakest posts" posts={report.weak_posts} />
-          <p className="text-[11px] text-zinc-500">Plan your next posts in the <Link className="underline" href="/social">Social Hub</Link>.</p>
+          {can("social.publish") && <p className="text-[11px] text-zinc-500">Plan your next posts in the <Link className="underline" href="/social">Social Hub</Link>.</p>}
         </>
       )}
     </div>

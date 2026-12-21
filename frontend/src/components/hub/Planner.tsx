@@ -1,5 +1,7 @@
 "use client";
 
+import SocialIcon from "@/components/social/SocialIcons";
+
 import React, { useCallback, useEffect, useState } from "react";
 import { request } from "@/lib/session";
 import MediaPicker from "@/components/hub/MediaPicker";
@@ -121,7 +123,7 @@ export function Queue({ connections, media, run, busy, reloadMedia, onScheduled 
           {connections.filter((c) => c.kind === "social").map((c) => (
             <label key={c.id} className="flex items-center gap-2 text-xs">
               <input type="checkbox" checked={targets.includes(c.id)} onChange={(e) => setTargets(toggle(targets, c.id, e.target.checked))} />
-              <b className="capitalize">{c.platform}</b> {c.name}
+              <SocialIcon platform={c.platform} size={24} /><b className="capitalize">{c.platform}</b> {c.name}
             </label>
           ))}
         </div>

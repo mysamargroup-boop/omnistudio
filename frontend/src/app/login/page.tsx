@@ -1,5 +1,8 @@
 "use client";
 
+import SocialIcon from "@/components/social/SocialIcons";
+import { landingPage } from "@/lib/access";
+
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -25,7 +28,7 @@ export default function LoginPage() {
   };
 
   useEffect(() => {
-    if (!loading && isAuthenticated) router.replace(can("studio.*") ? "/" : "/social");
+    if (!loading && isAuthenticated) router.replace(landingPage(can));
   }, [loading, isAuthenticated, can, router]);
 
   useEffect(() => {
@@ -96,7 +99,7 @@ export default function LoginPage() {
           onChange={(m) => { setMode(m); setMessage(null); }}
         />
         {google && (
-          <Button className="w-full py-2.5" disabled={busy} onClick={googleSignIn}>Continue with Google</Button>
+          <Button className="w-full py-3 flex items-center justify-center gap-2" disabled={busy} onClick={googleSignIn}><SocialIcon platform="google" showBg={false} />Continue with Google</Button>
         )}
         <form onSubmit={submit} className="space-y-3">
           {mode === "register" && (

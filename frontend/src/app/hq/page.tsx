@@ -1,5 +1,7 @@
 "use client";
 
+import SocialIcon from "@/components/social/SocialIcons";
+
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { request } from "@/lib/session";
@@ -86,10 +88,19 @@ function Panel() {
       {tab === "users" && <AdminUsers />}
       {tab === "setup" && <SetupGuide onOpen={setTab} />}
 
+      {tab === "integrations" && <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+        <strong>{integrations.filter((item) => item.configured).length} of {integrations.length} integrations configured</strong>
+        <Button disabled={busy} onClick={() => run(loadIntegrations)}>Refresh status</Button>
+      </div>}
       {tab === "integrations" && integrations.map((item) => (
-        <Card key={item.provider} title={`${item.label}${item.configured ? " ✓" : ""}`}
+        <Card key={item.provider} title={<>
+          <SocialIcon platform={item.provider} size={32}/>
+          <span className="flex-1">{item.label}</span>
+          <span className={"text-xs " + (item.configured ? "text-emerald-600" : "text-amber-600")}>{item.configured ? "Configured" : "Setup needed"}</span>
+        </>}
           hint={item.provider === "smtp"
             ? `Approval requests go to ${adminEmail}, and new users get their activation code by email.`
+            : item.provider === "meta" ? "Facebook Pages and linked Instagram professional accounts share this app. Use Test keys to verify the app credentials. Each member approves their own connection."
             : item.provider === "apify" ? "Lets users analyse any public Instagram profile. Each lookup uses your Apify credit."
             : item.provider === "hostinger" ? "Shows your VPS plan, CPU, memory, disk and traffic under Server & storage."
             : item.provider === "google" ? "One app for YouTube, Drive and \"Sign in with Google\". Users only click Allow."
@@ -123,7 +134,7 @@ function Panel() {
             {item.provider !== "smtp" && item.configured && (
               <Button disabled={busy} onClick={() => run(async () => {
                 const reply = await request<{ message: string }>(`/api/admin/integrations/${item.provider}/check`, "POST");
-                setMessage({ text: reply.message });
+                setMessage({ text: item.label + " · " + reply.message });
               })}>Test keys</Button>
             )}
             {item.provider === "smtp" && item.configured && (

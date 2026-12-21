@@ -1,5 +1,7 @@
 "use client";
 
+import SocialIcon from "@/components/social/SocialIcons";
+
 import React, { useCallback, useEffect, useState } from "react";
 import { UserPlus, Check } from "lucide-react";
 import { StudioUser, useAuth } from "@/context/AuthContext";
@@ -32,6 +34,8 @@ export default function AdminUsers() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [roles, setRoles] = useState<Record<string, string[]>>({});
   const [permissions, setPermissions] = useState<Record<string, string>>({});
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ name: "", email: "", password: "", role: "member" });
   const { message, setMessage, busy, run } = useAction();
@@ -70,6 +74,8 @@ export default function AdminUsers() {
     }).then((ok) => ok && setMessage({ text: note }));
   };
 
+  const visibleUsers = users.filter((user) => (!filter || user.status === filter) &&
+    [user.name, user.email, user.role].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   const roleOptions = Object.keys(roles).map((r) => <option key={r} value={r}>{r}</option>);
 
   return (
@@ -103,7 +109,15 @@ export default function AdminUsers() {
         </Card>
       )}
 
-      {users.map((u) => {
+      <div className="grid gap-2 sm:grid-cols-[1fr_12rem]">
+        <input className={inputClass} type="search" value={search} aria-label="Find a user" placeholder="Search name, email or role" onChange={(e) => setSearch(e.target.value)} />
+        <Select className={inputClass} value={filter} aria-label="Filter user status" onChange={(e) => setFilter(e.target.value)}>
+          <option value="">All accounts</option>
+          {Object.keys(STATUS_STYLE).map((key) => <option key={key} value={key}>{key[0].toUpperCase() + key.slice(1)}</option>)}
+        </Select>
+      </div>
+      {!busy && !visibleUsers.length && <p className="text-sm">No matching accounts.</p>}
+      {visibleUsers.map((u) => {
         const locked = u.id === me?.id || u.primary;
         return (
           <section key={u.id} className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-white/[0.02] p-4 sm:p-5 space-y-4">
@@ -117,7 +131,7 @@ export default function AdminUsers() {
                   <Badge className={STATUS_STYLE[u.status]}>{u.status}</Badge>
                   <Badge>{u.role}</Badge>
                   {u.primary && <Badge>first admin</Badge>}
-                  {u.google && <Badge>Google</Badge>}
+                  {u.google && <Badge className="inline-flex items-center gap-1"><SocialIcon platform="google" size={14} showBg={false} className="shrink-0"/>Google</Badge>}
                 </h2>
                 <p className="truncate text-xs text-zinc-500">{u.email}{u.needs_code ? " · has not used the activation code yet" : ""}</p>
               </div>
@@ -161,6 +175,23 @@ export default function AdminUsers() {
             {u.role === "admin" ? (
               <p className="text-xs text-zinc-500">Admins can do everything, including API keys and Higgsfield.</p>
             ) : !locked && (
+              <details>
+                <summary className="cursor-pointer text-sm font-semibold">Manage access · {u.permissions.length} features enabled</summary>
+                <div className="my-3 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold">Apply access preset</span>
+                  {([
+                    ["Social manager", ["social.publish", "social.connect", "cloud.connect", "social.analytics"]],
+                    ["Video editor", ["tools.editor"]],
+                    ["Analyst", ["social.analytics"]],
+                    ["Role defaults", roles[u.role] ?? []],
+                  ] as [string, string[]][]).map(([label, grants]) => (
+                    <Button key={label} disabled={busy || !grants.length || grants.some((key) => !permissions[key])}
+                      onClick={() => window.confirm("Replace access for " + u.email + " with " + label + "?\n\n" + grants.map((key) => permissions[key]).join("\n")) &&
+                        update(u.id, label === "Role defaults" ? { reset_permissions: true } : { permissions: grants }, "Access updated.")}>{label}</Button>
+                  ))}
+                </div>
+                {!u.permissions.includes("social.publish") && u.permissions.some((p) => ["cloud.connect", "social.connect", "social.report"].includes(p)) &&
+                  <p className="mb-3 text-xs text-amber-700 dark:text-amber-300">Enable Social Hub so this member can use the selected Social Hub features.</p>}
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {Object.entries(permissions).map(([key, label]) => {
                   const on = u.permissions.includes(key);
@@ -179,6 +210,7 @@ export default function AdminUsers() {
                   );
                 })}
               </div>
+              </details>
             )}
           </section>
         );

@@ -1,5 +1,7 @@
 "use client";
 
+import SocialIcon from "@/components/social/SocialIcons";
+
 import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Circle, Copy } from "lucide-react";
 import { request } from "@/lib/session";
@@ -31,7 +33,7 @@ export default function SetupGuide({ onOpen }: { onOpen: (tab: "integrations" | 
           <div key={app.provider} className="rounded-xl border border-zinc-200 dark:border-white/10 p-3 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               {app.configured ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Circle className="h-4 w-4 text-zinc-400" />}
-              <b className="flex-1 text-xs">{app.label}</b>
+              <SocialIcon platform={app.provider} size={26}/><b className="flex-1 text-xs">{app.label}</b>
               <a className="text-xs underline" href={app.console} target="_blank" rel="noreferrer">Console</a>
               <Button onClick={() => onOpen("integrations")}>{app.configured ? "Change" : "Set up"}</Button>
             </div>

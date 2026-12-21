@@ -1,10 +1,12 @@
 "use client";
 
+import { ChartNoAxesCombined, Clapperboard, LogOut, PanelsTopLeft, UserRound } from "lucide-react";
+
 import React, { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { PUBLIC_ROUTES, routePermission } from "@/lib/access";
+import { PUBLIC_ROUTES, routePermission, landingPage } from "@/lib/access";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import PageTransition from "@/components/PageTransition";
@@ -36,13 +38,14 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
   const isPublicRoute = PUBLIC_ROUTES.includes(pathname);
   const hasStudio = can("studio.*");
+  const home = landingPage(can);
   const sendToHub = isAuthenticated && pathname === "/" && !hasStudio;
 
   useEffect(() => {
     if (loading) return;
     if (!isAuthenticated && !isPublicRoute) router.replace("/login");
-    else if (sendToHub) router.replace("/social");
-  }, [loading, isAuthenticated, isPublicRoute, sendToHub, router]);
+    else if (sendToHub) router.replace(home);
+  }, [loading, isAuthenticated, isPublicRoute, sendToHub, home, router]);
 
   useEffect(() => {
     const handleCollapse = () => setIsSidebarCollapsed(true);
@@ -59,7 +62,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   }, []);
 
   if (isPublicRoute) {
-    return <main className="min-h-screen w-full bg-[var(--bg-primary)]">{children}</main>;
+    return <main className="min-h-screen w-full bg-[var(--bg-primary)] text-zinc-900 dark:text-zinc-100">{children}</main>;
   }
 
   if (loading || !isAuthenticated || sendToHub) {
@@ -75,18 +78,30 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   // Social-only members get a simple shell without any studio navigation.
   if (!hasStudio) {
     return (
-      <div className="min-h-screen w-full bg-[var(--bg-primary)]">
-        <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-zinc-200 dark:border-white/10">
-          <Link href="/social" className="flex items-center gap-2 text-sm font-extrabold">
-            <OmniLogo size={24} /> OmniStudio
-          </Link>
-          <nav className="flex items-center gap-4 text-xs font-bold">
-            {can("social.publish") && <Link href="/social">Social Hub</Link>}
-            {can("tools.editor") && <Link href="/editor">Editor</Link>}
-            {can("social.analytics") && <Link href="/insights">Analysis</Link>}
-            <Link href="/account">{user?.name}</Link>
-            <button type="button" className="text-rose-500 cursor-pointer" onClick={signOut}>Sign out</button>
-          </nav>
+      <div className="min-h-screen w-full bg-[var(--bg-primary)] text-zinc-900 dark:text-zinc-100">
+        <header className="border-b border-zinc-200 bg-[var(--bg-secondary)] dark:border-white/10">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-8">
+            <Link href={home} className="flex items-center gap-2 text-base font-extrabold tracking-tight">
+              <OmniLogo size={30} /> OmniStudio
+            </Link>
+            <nav aria-label="Workspace" className="order-last flex w-full gap-1 overflow-x-auto md:order-none md:w-auto">
+              {([["/social", "Social Hub", PanelsTopLeft], ["/editor", "Editor", Clapperboard],
+                ["/insights", "Analysis", ChartNoAxesCombined]] as const).map(([href, label, Icon]) =>
+                can(routePermission(href)) && <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}
+                  className={cn("flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold hover:bg-zinc-500/10",
+                    pathname === href && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400")}>
+                  <Icon size={16} />{label}
+                </Link>)}
+            </nav>
+            <div className="ml-auto flex items-center gap-3 text-xs font-semibold">
+              <Link href="/account" aria-label="My account" title="My account" className="flex items-center gap-2">
+                <UserRound size={17}/><span className="hidden max-w-36 truncate sm:block">{user?.name || "My account"}</span>
+              </Link>
+              <button type="button" className="flex cursor-pointer items-center gap-1.5 rounded-lg p-2 hover:bg-rose-500/10 hover:text-rose-600" onClick={signOut}>
+                <LogOut size={16}/>Sign out
+              </button>
+            </div>
+          </div>
         </header>
         <main className="px-4 sm:px-8 py-6">{content}</main>
       </div>

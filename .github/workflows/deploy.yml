@@ -53,7 +53,6 @@ jobs:
             NEXT_PUBLIC_BACKEND_URL=https://vid.flairloop.com
 
       - name: Deploy via SSH using Secure GHCR
-        continue-on-error: true
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.HOSTINGER_VPS_HOST }}
@@ -71,38 +70,17 @@ jobs:
             cd /home/omnistudio
             
             echo "Syncing latest docker-compose.yml..."
-            curl -fsSL https://raw.githubusercontent.com/mysamargroup-boop/omnistudio/main/docker-compose.yml -o docker-compose.yml
+            curl -fsSL https://raw.githubusercontent.com/mysamargroup-boop/omnistudio/${{ github.sha }}/docker-compose.yml -o docker-compose.yml
             
             echo "Pulling latest securely-built images from GHCR..."
             docker compose pull
-            
-            echo "Gracefully stopping and removing any conflicting stale containers..."
-            docker compose down --remove-orphans || true
-            docker rm -f $(docker ps -a -q --filter "name=omnistudio") 2>/dev/null || true
             
             echo "Ensuring host output directories exist with full permissions..."
             mkdir -p /home/omnistudio/backend/outputs/images /home/omnistudio/backend/outputs/videos /home/omnistudio/backend/outputs/audio /home/omnistudio/backend/outputs/final /home/omnistudio/backend/outputs/trash
             # the container runs as uid 999; nobody else needs the database or backups
             chown -R 999:999 /home/omnistudio/backend/outputs && chmod -R u=rwX,g=rX,o= /home/omnistudio/backend/outputs || true
 
-            echo "Starting OmniStudio containers with force-recreate..."
-            docker compose up -d --remove-orphans --force-recreate
-            
-            echo "Waiting for container startup..."
-            sleep 12
-            
-            echo "Cleaning up dangling images..."
-            docker image prune -f
-            
-            echo "Verifying containers are running:"
-            docker ps --filter "name=omnistudio" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
-            
-            echo "--- Backend Container Logs (Last 40 lines) ---"
-            docker logs --tail 40 omnistudio-omni-backend-1 || true
-            
-            echo "Probing container connectivity locally on VPS..."
-            curl -IsS http://172.16.0.1:3060 | head -n 5 || true
-            curl -IsS http://172.16.0.1:8050/api/health | head -n 5 || true
-            curl -IsS http://172.16.0.1:8050/api/ping | head -n 5 || true
-            
-            echo "Deployment Completed Successfully!"
+            docker compose up -d --no-build --wait --wait-timeout 150 omni-backend omni-higgsfield omni-frontend
+            docker compose up -d --no-recreate watchtower
+            curl -fsS --retry 5 --retry-all-errors --max-time 12 https://vid.flairloop.com/api/health
+            curl -fsS --retry 5 --retry-all-errors --max-time 12 https://vid.flairloop.com/login -o /dev/null

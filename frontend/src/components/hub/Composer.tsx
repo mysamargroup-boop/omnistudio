@@ -1,5 +1,7 @@
 "use client";
 
+import SocialIcon from "@/components/social/SocialIcons";
+
 import React, { useState } from "react";
 import { request } from "@/lib/session";
 import MediaPicker from "@/components/hub/MediaPicker";
@@ -143,7 +145,7 @@ export default function Composer({ connections, media, snippets, draft, setDraft
             <label key={c.id} className="flex items-center gap-2 rounded-xl border border-zinc-200 dark:border-white/10 px-3 py-2 text-xs cursor-pointer">
               <input type="checkbox" checked={draft.targets.includes(c.id)}
                 onChange={(e) => set({ targets: e.target.checked ? [...draft.targets, c.id] : draft.targets.filter((t) => t !== c.id) })} />
-              <b className="capitalize">{c.platform}</b> {c.name}
+              <SocialIcon platform={c.platform} size={24} /><b className="capitalize">{c.platform}</b> {c.name}
             </label>
           ))}
           {!social.length && <p className="text-xs text-zinc-500">Connect a social account first (Accounts tab).</p>}

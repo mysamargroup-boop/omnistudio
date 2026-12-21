@@ -1,5 +1,9 @@
 "use client";
 
+import { FcGoogle } from "react-icons/fc";
+import { FaAws, FaMeta, FaMicrosoft } from "react-icons/fa6";
+import { Cloud, Mail, Plug } from "lucide-react";
+
 import React from "react";
 import { cn } from "@/lib/utils";
 import {
@@ -15,8 +19,8 @@ import {
   FaTelegram,
   FaWhatsapp,
   FaGoogle,
-  FaUsers,
   FaBuilding,
+  FaUsers,
   FaStore
 } from "react-icons/fa6";
 import { SiYoutubeshorts } from "react-icons/si";
@@ -44,7 +48,7 @@ function renderPlatformSvg(p: string, iconSize: number, iconClass: string) {
   if (p === "snapchat_spotlight" || p === "snapchat" || p === "sc") return <FaSnapchat size={iconSize} className={iconClass} />;
   if (p === "telegram_channels" || p === "telegram" || p === "tg") return <FaTelegram size={iconSize} className={iconClass} />;
   if (p === "whatsapp_channels" || p === "whatsapp" || p === "wa") return <FaWhatsapp size={iconSize} className={iconClass} />;
-  if (p === "google_business" || p === "google" || p === "gbp") return <FaStore size={iconSize} className={iconClass} />;
+  if (p === "google_business" || p === "gbp") return <FaStore size={iconSize} className={iconClass} />;
   return <span className="font-mono font-bold text-[10px]">{p.slice(0, 2).toUpperCase()}</span>;
 }
 
@@ -56,12 +60,35 @@ export default function SocialIcon({
   monochrome = false,
 }: SocialIconProps) {
   const p = platform.toLowerCase();
+  const extra = {
+    google: monochrome ? FaGoogle : FcGoogle, meta: FaMeta, microsoft: FaMicrosoft,
+    onedrive: Cloud, s3: FaAws, smtp: Mail, apify: Plug, hostinger: Plug,
+  }[p];
+  const dimension = showBg ? Math.round(size * 0.68) : size;
+  if (extra || ["gdrive", "google_drive", "drive"].includes(p)) {
+    const Mark = extra;
+    const color = monochrome ? "currentColor" : p === "s3" ? "#e48a08" : "#1676db";
+    return (
+      <span aria-hidden="true" style={{ width: size, height: size, color }}
+        className={cn("inline-flex shrink-0 items-center justify-center", showBg && "rounded-xl bg-white shadow-sm ring-1 ring-black/5", className)}>
+        {Mark ? <Mark size={dimension} fill={p === "onedrive" ? "currentColor" : undefined} /> :
+          <svg width={dimension} height={dimension} viewBox="0 0 36 32" fill="currentColor">
+            <path fill={monochrome ? undefined : "#0066da"} d="M0 21 6 31 12 21Z"/>
+            <path fill={monochrome ? undefined : "#00ac47"} d="M0 21 12 0h12L12 21Z"/>
+            <path fill={monochrome ? undefined : "#2684fc"} d="M6 31 12 21h12l6 10Z"/>
+            <path fill={monochrome ? undefined : "#ffba00"} d="M12 0h12l12 21H24Z"/>
+            <path fill={monochrome ? undefined : "#00832d"} d="M12 0h12l-6 10.5Z"/>
+            <path fill={monochrome ? undefined : "#ea4335"} d="M24 21h12l-6 10Z"/>
+          </svg>}
+      </span>
+    );
+  }
   const iconSize = showBg ? Math.round(size * 0.58) : size;
 
   if (monochrome) {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl flex items-center justify-center shrink-0 border transition-all duration-200",
@@ -70,7 +97,7 @@ export default function SocialIcon({
           )}
         >
           {renderPlatformSvg(p, iconSize, "shrink-0")}
-        </div>
+        </span>
       );
     }
     return (
@@ -84,7 +111,7 @@ export default function SocialIcon({
   if (p === "instagram" || p === "ig" || p === "insta") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl flex items-center justify-center shrink-0 shadow-xs bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] text-white",
@@ -92,7 +119,7 @@ export default function SocialIcon({
           )}
         >
           <FaInstagram size={iconSize} />
-        </div>
+        </span>
       );
     }
     return <FaInstagram size={size} className={cn("text-[#E1306C] shrink-0", className)} />;
@@ -102,7 +129,7 @@ export default function SocialIcon({
   if (p === "tiktok" || p === "tt") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-black flex items-center justify-center shrink-0 shadow-xs text-white border border-zinc-800",
@@ -110,7 +137,7 @@ export default function SocialIcon({
           )}
         >
           <FaTiktok size={iconSize} className="drop-shadow-[1px_1px_0px_rgba(37,244,238,0.9)]" />
-        </div>
+        </span>
       );
     }
     return <FaTiktok size={size} className={cn("text-black dark:text-white shrink-0", className)} />;
@@ -120,7 +147,7 @@ export default function SocialIcon({
   if (p === "youtube_shorts" || p === "yt_shorts" || p === "shorts") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-[#FF0000] flex items-center justify-center shrink-0 shadow-xs text-white",
@@ -128,7 +155,7 @@ export default function SocialIcon({
           )}
         >
           <SiYoutubeshorts size={iconSize} />
-        </div>
+        </span>
       );
     }
     return <SiYoutubeshorts size={size} className={cn("text-[#FF0000] shrink-0", className)} />;
@@ -138,7 +165,7 @@ export default function SocialIcon({
   if (p === "youtube_video" || p === "youtube" || p === "yt") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-[#FF0000] flex items-center justify-center shrink-0 shadow-xs text-white",
@@ -146,7 +173,7 @@ export default function SocialIcon({
           )}
         >
           <FaYoutube size={iconSize} />
-        </div>
+        </span>
       );
     }
     return <FaYoutube size={size} className={cn("text-[#FF0000] shrink-0", className)} />;
@@ -156,7 +183,7 @@ export default function SocialIcon({
   if (p === "twitter" || p === "x" || p === "x_twitter") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-black flex items-center justify-center shrink-0 shadow-xs text-white border border-zinc-800",
@@ -164,7 +191,7 @@ export default function SocialIcon({
           )}
         >
           <FaXTwitter size={iconSize} />
-        </div>
+        </span>
       );
     }
     return <FaXTwitter size={size} className={cn("text-black dark:text-white shrink-0", className)} />;
@@ -174,7 +201,7 @@ export default function SocialIcon({
   if (p === "linkedin_personal" || p === "linkedin" || p === "li") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-[#0A66C2] flex items-center justify-center shrink-0 shadow-xs text-white",
@@ -182,7 +209,7 @@ export default function SocialIcon({
           )}
         >
           <FaLinkedin size={iconSize} />
-        </div>
+        </span>
       );
     }
     return <FaLinkedin size={size} className={cn("text-[#0A66C2] shrink-0", className)} />;
@@ -192,7 +219,7 @@ export default function SocialIcon({
   if (p === "linkedin_company" || p === "linkedin_org") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-[#0A66C2] flex items-center justify-center shrink-0 shadow-xs text-white relative",
@@ -200,17 +227,17 @@ export default function SocialIcon({
           )}
         >
           <FaLinkedin size={iconSize} />
-          <div className="absolute -bottom-0.5 -right-0.5 bg-zinc-950 text-white rounded-full p-0.5 border border-white/40 shadow-xs">
+          <span className="absolute -bottom-0.5 -right-0.5 bg-zinc-950 text-white rounded-full p-0.5 border border-white/40 shadow-xs">
             <FaBuilding className="w-2 h-2 text-white" />
-          </div>
-        </div>
+          </span>
+        </span>
       );
     }
     return (
-      <div className="relative inline-flex items-center">
+      <span className="relative inline-flex items-center">
         <FaLinkedin size={size} className={cn("text-[#0A66C2] shrink-0", className)} />
         <FaBuilding className="w-2.5 h-2.5 text-zinc-600 dark:text-zinc-300 absolute -bottom-0.5 -right-0.5" />
-      </div>
+      </span>
     );
   }
 
@@ -218,7 +245,7 @@ export default function SocialIcon({
   if (p === "facebook_pages" || p === "facebook" || p === "fb") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-[#1877F2] flex items-center justify-center shrink-0 shadow-xs text-white",
@@ -226,7 +253,7 @@ export default function SocialIcon({
           )}
         >
           <FaFacebook size={iconSize} />
-        </div>
+        </span>
       );
     }
     return <FaFacebook size={size} className={cn("text-[#1877F2] shrink-0", className)} />;
@@ -236,7 +263,7 @@ export default function SocialIcon({
   if (p === "facebook_groups" || p === "fb_groups") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-[#1877F2] flex items-center justify-center shrink-0 shadow-xs text-white relative",
@@ -244,17 +271,17 @@ export default function SocialIcon({
           )}
         >
           <FaFacebook size={iconSize} />
-          <div className="absolute -bottom-0.5 -right-0.5 bg-zinc-950 text-white rounded-full p-0.5 border border-white/40 shadow-xs">
+          <span className="absolute -bottom-0.5 -right-0.5 bg-zinc-950 text-white rounded-full p-0.5 border border-white/40 shadow-xs">
             <FaUsers className="w-2 h-2 text-white" />
-          </div>
-        </div>
+          </span>
+        </span>
       );
     }
     return (
-      <div className="relative inline-flex items-center">
+      <span className="relative inline-flex items-center">
         <FaFacebook size={size} className={cn("text-[#1877F2] shrink-0", className)} />
         <FaUsers className="w-2.5 h-2.5 text-zinc-600 dark:text-zinc-300 absolute -bottom-0.5 -right-0.5" />
-      </div>
+      </span>
     );
   }
 
@@ -262,7 +289,7 @@ export default function SocialIcon({
   if (p === "threads") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-black flex items-center justify-center shrink-0 shadow-xs text-white border border-zinc-800",
@@ -270,7 +297,7 @@ export default function SocialIcon({
           )}
         >
           <FaThreads size={iconSize} />
-        </div>
+        </span>
       );
     }
     return <FaThreads size={size} className={cn("text-black dark:text-white shrink-0", className)} />;
@@ -280,7 +307,7 @@ export default function SocialIcon({
   if (p === "pinterest" || p === "pin") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-[#E60023] flex items-center justify-center shrink-0 shadow-xs text-white",
@@ -288,7 +315,7 @@ export default function SocialIcon({
           )}
         >
           <FaPinterest size={iconSize} />
-        </div>
+        </span>
       );
     }
     return <FaPinterest size={size} className={cn("text-[#E60023] shrink-0", className)} />;
@@ -298,7 +325,7 @@ export default function SocialIcon({
   if (p === "snapchat_spotlight" || p === "snapchat" || p === "sc") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-[#FFFC00] flex items-center justify-center shrink-0 shadow-xs text-black border border-yellow-400",
@@ -306,7 +333,7 @@ export default function SocialIcon({
           )}
         >
           <FaSnapchat size={iconSize} />
-        </div>
+        </span>
       );
     }
     return <FaSnapchat size={size} className={cn("text-[#FFFC00] shrink-0 drop-shadow-[0_1px_1px_rgba(0,0,0,0.5)]", className)} />;
@@ -316,7 +343,7 @@ export default function SocialIcon({
   if (p === "telegram_channels" || p === "telegram" || p === "tg") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-[#24A1DE] flex items-center justify-center shrink-0 shadow-xs text-white",
@@ -324,7 +351,7 @@ export default function SocialIcon({
           )}
         >
           <FaTelegram size={iconSize} />
-        </div>
+        </span>
       );
     }
     return <FaTelegram size={size} className={cn("text-[#24A1DE] shrink-0", className)} />;
@@ -334,7 +361,7 @@ export default function SocialIcon({
   if (p === "whatsapp_channels" || p === "whatsapp" || p === "wa") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-[#25D366] flex items-center justify-center shrink-0 shadow-xs text-white",
@@ -342,17 +369,17 @@ export default function SocialIcon({
           )}
         >
           <FaWhatsapp size={iconSize} />
-        </div>
+        </span>
       );
     }
     return <FaWhatsapp size={size} className={cn("text-[#25D366] shrink-0", className)} />;
   }
 
   // 15. GOOGLE BUSINESS PROFILE
-  if (p === "google_business" || p === "google" || p === "gbp") {
+  if (p === "google_business" || p === "gbp") {
     if (showBg) {
       return (
-        <div
+        <span
           style={{ width: size, height: size }}
           className={cn(
             "rounded-xl bg-[#4285F4] flex items-center justify-center shrink-0 shadow-xs text-white relative",
@@ -360,23 +387,23 @@ export default function SocialIcon({
           )}
         >
           <FaStore size={iconSize} />
-          <div className="absolute -bottom-0.5 -right-0.5 bg-white text-[#4285F4] rounded-full p-0.5 shadow-xs">
+          <span className="absolute -bottom-0.5 -right-0.5 bg-white text-[#4285F4] rounded-full p-0.5 shadow-xs">
             <FaGoogle className="w-1.5 h-1.5" />
-          </div>
-        </div>
+          </span>
+        </span>
       );
     }
     return (
-      <div className="relative inline-flex items-center">
+      <span className="relative inline-flex items-center">
         <FaStore size={size} className={cn("text-[#4285F4] shrink-0", className)} />
         <FaGoogle className="w-2.5 h-2.5 text-[#EA4335] absolute -bottom-0.5 -right-0.5" />
-      </div>
+      </span>
     );
   }
 
   // Generic Fallback
   return (
-    <div
+    <span
       style={{ width: size, height: size }}
       className={cn(
         "rounded-xl bg-zinc-700 flex items-center justify-center shrink-0 text-white font-bold text-[10px]",
@@ -384,6 +411,6 @@ export default function SocialIcon({
       )}
     >
       {platform.slice(0, 2).toUpperCase()}
-    </div>
+    </span>
   );
 }

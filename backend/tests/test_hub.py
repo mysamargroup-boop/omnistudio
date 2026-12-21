@@ -89,6 +89,20 @@ def test_member_is_limited_to_social(client):
     assert client.get("/api/assets/all", headers=member).status_code == 401
 
 
+def test_publishing_report_is_opt_in_and_owner_scoped(client):
+    admin = make_admin(client)
+    user_id, member = make_member(client, admin)
+    assert client.get("/api/social/report", headers=member).status_code == 403
+    access = {"permissions": ["social.publish", "social.report"]}
+    assert client.patch(f"/api/admin/users/{user_id}", headers=admin, json=access).status_code == 200
+    draft = {"mode": "draft", "text": "Private draft", "targets": []}
+    assert client.post("/api/social/posts", headers=member, json=draft).status_code == 200
+    assert client.get("/api/social/report", headers=member).json() == {"counts": {"draft": 1}}
+    assert client.get("/api/social/report", headers=admin).json() == {"counts": {}}
+    client.patch(f"/api/admin/users/{user_id}", headers=admin, json={"reset_permissions": True})
+    assert client.get("/api/social/report", headers=member).status_code == 403
+
+
 def test_higgsfield_cannot_be_granted(client):
     admin = make_admin(client)
     user_id, _ = make_member(client, admin)

@@ -244,6 +244,16 @@ def list_posts(user: dict = Depends(current_user)):
     return {"posts": [_post_view(p) for p in found]}
 
 
+@router.get("/report")
+def publishing_report(user: dict = Depends(current_user)):
+    _need(user, "social.report")
+    totals = rows(
+        "SELECT status, COUNT(*) AS total FROM publish_posts WHERE owner_id = ? GROUP BY status",
+        (user["user_id"],),
+    )
+    return {"counts": {item["status"]: item["total"] for item in totals}}
+
+
 @router.post("/posts")
 def create_post(payload: PostRequest, background: BackgroundTasks, user: dict = Depends(current_user)):
     draft = payload.mode == "draft"
