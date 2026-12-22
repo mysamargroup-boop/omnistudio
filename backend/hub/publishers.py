@@ -112,9 +112,9 @@ def instagram(conn, client, title, text, file, is_video, options) -> str:
         body["media_type"] = "STORIES"
     elif is_video:
         body.update(media_type="REELS", share_to_feed="true" if extra.get("share_to_feed", True) else "false")
-    creation = _check(client.post(f"{oauth.GRAPH}/{account}/media", data=body))["id"]
+    creation = _check(client.post(f"{oauth.instagram_graph(conn)}/{account}/media", data=body))["id"]
     for _ in range(90):  # Instagram processes video asynchronously
-        state = _check(client.get(f"{oauth.GRAPH}/{creation}",
+        state = _check(client.get(f"{oauth.instagram_graph(conn)}/{creation}",
                                   params={"fields": "status_code,status", "access_token": token}))
         if state.get("status_code") == "FINISHED":
             break
@@ -123,9 +123,9 @@ def instagram(conn, client, title, text, file, is_video, options) -> str:
         time.sleep(5)
     else:
         raise PublishError("Instagram is still processing the video; try again later.")
-    post_id = _check(client.post(f"{oauth.GRAPH}/{account}/media_publish",
+    post_id = _check(client.post(f"{oauth.instagram_graph(conn)}/{account}/media_publish",
                                  data={"creation_id": creation, "access_token": token}))["id"]
-    _first_comment(client, f"{oauth.GRAPH}/{post_id}/comments", extra.get("first_comment"), token, options)
+    _first_comment(client, f"{oauth.instagram_graph(conn)}/{post_id}/comments", extra.get("first_comment"), token, options)
     return post_id
 
 

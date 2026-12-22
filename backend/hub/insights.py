@@ -29,7 +29,7 @@ def fetch_connected(conn: dict) -> tuple[dict, list[dict], dict]:
     ig, token = conn["external_id"], conn["secrets"]["access_token"]
     with httpx.Client(timeout=30) as client:
         def get(path: str, **params):
-            data = client.get(f"{oauth.GRAPH}/{path}", params={**params, "access_token": token}).json()
+            data = client.get(f"{oauth.instagram_graph(conn)}/{path}", params={**params, "access_token": token}).json()
             if "error" in data:
                 raise InsightError(data["error"].get("message", "Instagram refused the request."))
             return data

@@ -11,7 +11,9 @@ from services.encryption_service import decrypt_secret, encrypt_secret
 PROVIDERS = {
     "google": ("Google (YouTube + Drive)", ["client_id", "client_secret"], ["client_secret"],
                "https://console.cloud.google.com/apis/credentials"),
-    "meta": ("Meta (Facebook + Instagram)", ["client_id", "client_secret"], ["client_secret"],
+    "instagram": ("Instagram Login (Instagram App ID & Secret)", ["client_id", "client_secret"], ["client_secret"],
+                  "https://developers.facebook.com/apps/"),
+    "meta": ("Facebook Pages", ["client_id", "client_secret"], ["client_secret"],
              "https://developers.facebook.com/apps/"),
     "linkedin": ("LinkedIn", ["client_id", "client_secret"], ["client_secret"],
                  "https://www.linkedin.com/developers/apps"),
@@ -76,6 +78,8 @@ def verify(provider: str) -> tuple[bool, str]:
     config = get_config(provider)
     try:
         with httpx.Client(timeout=20) as client:
+            if provider == "instagram":
+                return True, "Fields saved. Verify with Connect Instagram in Social Hub."
             if provider == "meta":
                 reply = client.get("https://graph.facebook.com/oauth/access_token", params={
                     "client_id": config["client_id"], "client_secret": config["client_secret"],
@@ -114,7 +118,7 @@ def describe() -> list[dict]:
         config = get_config(key)
         result.append({
             "provider": key, "label": label, "console": console, "configured": is_configured(key),
-            "redirect_uri": redirect_uri(key) if key in ("google", "meta", "linkedin", "microsoft") else None,
+            "redirect_uri": redirect_uri(key) if key in ("google", "instagram", "meta", "linkedin", "microsoft") else None,
             "fields": [{"name": f, "secret": f in secret, "set": bool(config.get(f)),
                         "value": "" if f in secret else config.get(f, "")} for f in fields],
         })

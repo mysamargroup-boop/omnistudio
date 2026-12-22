@@ -1,11 +1,13 @@
 "use client";
 
+import AiKeys from "@/components/hub/AiKeys";
 import React, { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { request, setToken } from "@/lib/session";
-import { Button, Card, Notice, inputClass, useAction, PasswordInput } from "@/components/hub/ui";
+import { Button, Card, Notice, useAction, PasswordInput } from "@/components/hub/ui";
 
 export default function AccountPage() {
+  const [section,setSection] = useState(()=>typeof window!=="undefined" && location.hash==="#keys"?"AI keys":"Profile");
   const { user } = useAuth();
   const [form, setForm] = useState({ current_password: "", new_password: "" });
   const { message, busy, run } = useAction();
@@ -20,9 +22,19 @@ export default function AccountPage() {
   };
 
   return (
-    <div className="max-w-md space-y-4">
-      <h1 className="sr-only">My account</h1>
-      <Card title="My account" hint={`${user?.email} · ${user?.role}`}>
+    <div className="mx-auto w-full max-w-6xl space-y-5">
+      <h1 className="text-2xl font-extrabold">Account settings</h1>
+      <div className="grid items-start gap-5 md:grid-cols-[200px_1fr]">
+        <nav className="flex flex-wrap gap-2 md:flex-col">{["Profile","Security","AI keys"].map(name=>
+          <Button key={name} variant={section===name?"primary":undefined} onClick={()=>setSection(name)}>{name}</Button>)}</nav>
+        <div className="min-w-0 space-y-4">
+        {section==="Profile" && <Card title={user?.name || "My account"} hint={user?.email}>
+          <p className="text-sm capitalize">Role · {user?.role}</p>
+          <p className="text-sm">Local time zone · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+          <Button onClick={()=>setSection("Security")}>Change password</Button>
+        </Card>}
+        {section==="AI keys" && <AiKeys/>}
+        {section==="Security" && <Card title="Change password" hint="Other devices will be signed out.">
         <form onSubmit={submit} className="space-y-3">
           <PasswordInput aria-label="Current password" placeholder="Current password" required autoComplete="current-password"
             value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} />
@@ -32,7 +44,9 @@ export default function AccountPage() {
           <Button type="submit" variant="primary" disabled={busy}>Change password</Button>
         </form>
         <Notice message={message} />
-      </Card>
+      </Card>}
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 """Per-user media storage under outputs/users/<id>/ (served only through owner-checked routes)."""
 import mimetypes
+import shutil
 import re
 import uuid
 from datetime import timedelta
@@ -44,6 +45,8 @@ def store(owner_id: str, name: str, chunks) -> dict:
                 size += len(chunk)
                 if size > budget:
                     raise MediaError("File is too large or your 2 GB storage limit is full.")
+                if shutil.disk_usage(folder).free < 5 * 1024**3 + len(chunk):
+                    raise MediaError("Uploads paused to protect server space. Remove unused media or contact support.")
                 handle.write(chunk)
         if not size:
             raise MediaError("The file is empty.")

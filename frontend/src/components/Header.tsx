@@ -476,11 +476,11 @@ export default function Header() {
 
               <div className="py-1 space-y-0.5">
                 <button
-                  onClick={() => { setUserMenuOpen(false); router.push('/settings'); }}
+                  onClick={() => { setUserMenuOpen(false); router.push('/account'); }}
                   className="w-full flex items-center gap-2.5 rounded-xl hover:bg-zinc-100 dark:hover:bg-white/[0.06] px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer text-left"
                 >
                   <UserIcon className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>Account & BYOK Settings</span>
+                  <span>Account settings & AI keys</span>
                 </button>
                 <button
                   onClick={() => { setUserMenuOpen(false); router.push('/usage'); }}

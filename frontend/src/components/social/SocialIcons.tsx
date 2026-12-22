@@ -54,9 +54,9 @@ function renderPlatformSvg(p: string, iconSize: number, iconClass: string) {
 
 export default function SocialIcon({
   platform,
-  className = "w-5 h-5",
+  className = "",
   size = 20,
-  showBg = true,
+  showBg = false,
   monochrome = false,
 }: SocialIconProps) {
   const p = platform.toLowerCase();

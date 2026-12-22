@@ -80,7 +80,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-screen w-full bg-[var(--bg-primary)] text-zinc-900 dark:text-zinc-100">
         <header className="border-b border-zinc-200 bg-[var(--bg-secondary)] dark:border-white/10">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-8">
+          <div className="mx-auto flex max-w-[1640px] flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-8">
             <Link href={home} className="flex items-center gap-2 text-base font-extrabold tracking-tight">
               <OmniLogo size={30} /> OmniStudio
             </Link>
@@ -94,7 +94,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
                 </Link>)}
             </nav>
             <div className="ml-auto flex items-center gap-3 text-xs font-semibold">
-              <Link href="/account" aria-label="My account" title="My account" className="flex items-center gap-2">
+              <Link href="/account" aria-label="Account settings" title="Account settings & AI keys" className="flex items-center gap-2">
                 <UserRound size={17}/><span className="hidden max-w-36 truncate sm:block">{user?.name || "My account"}</span>
               </Link>
               <button type="button" className="flex cursor-pointer items-center gap-1.5 rounded-lg p-2 hover:bg-rose-500/10 hover:text-rose-600" onClick={signOut}>
@@ -134,7 +134,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
             ? "p-0"
             : isSidebarCollapsed
             ? "px-3 sm:px-6 py-4 max-w-[1700px] mx-auto"
-            : "px-4 sm:px-8 py-4 max-w-7xl mx-auto"
+            : "px-4 sm:px-8 py-4 max-w-[1640px] mx-auto"
         )}>
           <PageTransition className={pathname === "/video" ? "h-full flex-1 flex flex-col min-h-0 overflow-hidden" : undefined}>{content}</PageTransition>
         </main>

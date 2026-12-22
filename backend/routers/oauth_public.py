@@ -47,7 +47,7 @@ def callback(app: str, request: Request, state: str = "", code: str = "", error:
             return _close_popup(False, "This connection request is not valid.")
         count = oauth.complete(record, code)
         audit(user["email"], f"connection.{record['platform']}", str(count))
-        return _close_popup(True, f"Connected {count} account(s).")
+        return _close_popup(True, f"Connected {count} account(s) on {record['platform'].replace('_page', '').title()}.")
     except oauth.ConnectError as exc:
         return _close_popup(False, str(exc))
     except Exception:

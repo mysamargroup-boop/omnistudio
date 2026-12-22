@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, CircleCheck, FilePenLine, Plus, RefreshCw, Search, TriangleAlert } from "lucide-react";
+import { PanelsTopLeft, ChartColumn, Users, ListOrdered, Workflow, CalendarDays, CircleCheck, FilePenLine, Plus, RefreshCw, Search, TriangleAlert } from "lucide-react";
 
 import SocialIcon from "@/components/social/SocialIcons";
 
@@ -10,15 +10,16 @@ import { request } from "@/lib/session";
 import CloudBrowser from "@/components/hub/CloudBrowser";
 import Composer, { Draft, draftFromPost, emptyDraft } from "@/components/hub/Composer";
 import { Calendar, Queue } from "@/components/hub/Planner";
-import AiKeys from "@/components/hub/AiKeys";
-import { Button, Card, Notice, Tabs, inputClass, useAction, Select, PasswordInput } from "@/components/hub/ui";
+import { Activity, useConnect } from "@/components/hub/Workspace";
+import Spinner from "@/components/ui/Spinner";
+import { Button, Card, Notice, inputClass, useAction, Select, PasswordInput } from "@/components/hub/ui";
 import { Connection, Media, Post, Snippet } from "@/components/hub/types";
 
 interface Rule { id: string; name: string; every_hours: number; enabled: number; last_result: string | null; targets: string[] }
 
 const SOCIAL: [string, string, string][] = [
   ["youtube", "YouTube", "Your channel"],
-  ["instagram", "Instagram", "Business or Creator profile linked to a Facebook Page"],
+  ["instagram", "Instagram", "Sign in with Instagram · Business or Creator"],
   ["facebook", "Facebook", "Pages you manage"],
   ["linkedin", "LinkedIn", "Your profile"],
 ];
@@ -27,7 +28,7 @@ const EMPTY_S3 = { name: "", access_key: "", secret_key: "", bucket: "", region:
 
 export default function SocialHubPage() {
   const { can } = useAuth();
-  const [tab, setTab] = useState<"accounts" | "compose" | "calendar" | "posts" | "queue" | "automation" | "ai">("accounts");
+  const [tab, setTab] = useState<"accounts" | "compose" | "calendar" | "posts" | "queue" | "automation" | "activity">("accounts");
   const [report, setReport] = useState<Record<string, number> | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
@@ -60,7 +61,7 @@ export default function SocialHubPage() {
   const loadPosts = useCallback(async () => {
     const data = await request<{ posts: Post[] }>("/api/social/posts");
     setPosts(data.posts);
-    setReport(null);
+
   }, []);
   const loadRules = useCallback(async () => setRules((await request<{ automations: Rule[] }>("/api/social/automations")).automations), []);
 
@@ -70,40 +71,14 @@ export default function SocialHubPage() {
     run(async () => { await Promise.all([loadConnections(), loadMedia(), loadPosts(), loadRules(), loadSnippets()]); });
   }, [run, loadConnections, loadMedia, loadPosts, loadRules, loadSnippets]);
 
-  // The popup reports back when the provider has redirected to our callback.
+  const {connect,feedback}=useConnect(loadConnections);
+  const [accountId,setAccountId]=useState("");
+  const account = social.find(c=>c.id===accountId) ?? social[0];
   useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || event.data?.source !== "omnistudio-oauth") return;
-      setMessage({ text: event.data.message, error: !event.data.ok });
-      loadConnections();
-    };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, [loadConnections, setMessage]);
-
-  useEffect(() => {
-    if (tab !== "posts" && tab !== "automation" && tab !== "calendar") return;
+    if (tab !== "posts" && tab !== "automation" && tab !== "calendar" && tab !== "activity") return;
     const timer = setInterval(() => { loadPosts(); loadRules(); }, 5000);
     return () => clearInterval(timer);
   }, [tab, loadPosts, loadRules]);
-
-  const connect = (target: string) => {
-    // Open inside the click so popup blockers allow it.
-    const popup = window.open("about:blank", "omnistudio-connect", "width=600,height=720");
-    run(async () => {
-      try {
-        const data = await request<{ url: string }>(`/api/social/connect/${target}`, "POST");
-        if (!popup) throw new Error("Please allow popups for this site and try again.");
-        popup.location.href = data.url;
-        const timer = setInterval(() => {
-          if (popup.closed) { clearInterval(timer); loadConnections(); }
-        }, 1000);
-      } catch (err) {
-        popup?.close();
-        throw err;
-      }
-    });
-  };
 
   const disconnect = (c: Connection) => {
     if (!window.confirm(`Disconnect ${c.name}?`)) return;
@@ -166,11 +141,15 @@ export default function SocialHubPage() {
             <h3 className="text-sm font-bold leading-tight">{label}</h3>
             <p className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{hint}</p>
           </div>
-          {enabled ? <Button disabled={busy} aria-label={"Connect " + label} onClick={() => connect(key)}
+          {enabled || (loaded && key==="instagram") ? <Button disabled={busy} aria-label={"Connect " + label} onClick={() => connect(key)}
             className="inline-flex shrink-0 items-center gap-1 rounded-lg border-emerald-600/30 bg-emerald-500/5 px-2.5 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400">
-            <Plus size={14}/>{reconnect ? "Reconnect" : linked.length ? "Add" : "Connect"}
+            <Plus size={14}/>{!enabled ? "Setup info" : reconnect ? "Reconnect" : linked.length ? "Add" : "Connect"}
           </Button> : <span className="max-w-20 text-right text-xs text-zinc-500">{loaded ? "Setup needed" : "Checking…"}</span>}
         </div>
+        {key==="instagram" && loaded && <div className="mt-2 space-y-1 text-xs">
+          {!enabled && <p className="text-amber-700 dark:text-amber-300">Direct login requires setup in Admin → Integrations → Instagram Login.</p>}
+          {available.instagram_page && <button type="button" className="cursor-pointer text-emerald-700 underline dark:text-emerald-400" onClick={()=>connect("instagram_page")}>Connect via a linked Facebook Page</button>}
+        </div>}
         {connectionList(linked)}
       </div>
     );
@@ -178,21 +157,24 @@ export default function SocialHubPage() {
 
   const connectionList = (list: Connection[]) => list.map((c) => (
     <div key={c.id} className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-2 text-xs dark:border-white/10">
+      <SocialIcon platform={c.platform} size={23}/>
       {c.status === "connected" ? <CircleCheck className="text-emerald-600" size={16}/> : <TriangleAlert className="text-amber-600" size={16}/>}
       <span className="min-w-0 flex-1 truncate" title={c.name}>{c.name}</span>
       <span className="capitalize">{c.status}</span>
+      {c.kind==="social" && <Button onClick={()=>{setAccountId(c.id);setTab("activity")}}>Dashboard</Button>}
       <Button variant="danger" className="px-1" disabled={busy} aria-label={"Disconnect " + c.name} onClick={() => disconnect(c)}>Disconnect</Button>
     </div>
   ));
 
   const showPosts = (next: string) => {
+    setReport(null);
     setQuery("");
     setStatus(next);
     setTab("posts");
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-5 text-zinc-900 dark:text-zinc-100">
+    <div className="mx-auto w-full max-w-[1580px] space-y-5 text-zinc-900 dark:text-zinc-100">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Social Hub</h1>
@@ -223,9 +205,18 @@ export default function SocialHubPage() {
             ))}
         </div>
       )}
-      <Tabs tabs={[["accounts", "Accounts"], ["compose", "Create post"], ["calendar", "Calendar"], ["queue", "Queue & bulk"],
-        ["posts", "Posts"], ["automation", "Automation"], ["ai", "AI keys"]]}
-        active={tab} onChange={(t) => { setTab(t); setTargets([]); setMessage(null); if (t === "posts") showPosts(""); }} />
+      {feedback}
+      <div className="grid items-start gap-4 lg:grid-cols-[188px_minmax(0,1fr)]">
+        <nav aria-label="Social Hub" className="flex flex-wrap gap-1 rounded-2xl border border-zinc-200 bg-[var(--bg-secondary)] p-2 lg:sticky lg:top-24 lg:flex-col dark:border-white/10">
+          {([["accounts","Accounts",Users],["compose","Create post",FilePenLine],["activity","Dashboard",ChartColumn],
+          ["calendar","Calendar",CalendarDays],["queue","Queue & bulk",ListOrdered],["posts","Posts",PanelsTopLeft],["automation","Automation",Workflow]] as const).map(([id,label,Icon])=>
+            <button key={id} aria-current={tab===id?"page":undefined} onClick={()=>{setTab(id);setTargets([]);setMessage(null);if(id==="posts")showPosts("")}}
+              className={"flex cursor-pointer items-center gap-2 rounded-xl px-3 py-3 text-xs font-semibold transition "+(tab===id?"bg-emerald-700 text-white shadow-sm":"hover:bg-emerald-500/10")}>
+              <Icon size={17}/>{label}
+            </button>)}
+        </nav>
+        <div className="min-w-0 space-y-4">
+      {busy && <Spinner size="sm" label="Working…"/>}
       <Notice message={message} />
 
       {tab === "accounts" && (
@@ -284,7 +275,12 @@ export default function SocialHubPage() {
           onScheduled={async () => { await loadPosts(); setTab("calendar"); }} />
       )}
 
-      {tab === "ai" && <AiKeys />}
+      {tab === "activity" && (account ? <>
+        <Select aria-label="Channel dashboard" className={inputClass} value={account.id} onChange={e=>setAccountId(e.target.value)}>
+          {social.map(c=><option key={c.id} data-platform={c.platform} value={c.id}>{c.name}</option>)}
+        </Select>
+        <Activity key={account.id} account={account} posts={posts}/>
+      </> : <Card title="Channel dashboard"><Button onClick={()=>setTab("accounts")}>Connect your first account</Button></Card>)}
 
       {tab === "posts" && (
         <Card title="Your posts">
@@ -380,6 +376,8 @@ export default function SocialHubPage() {
           </Card>
         </>
       )}
+        </div>
+      </div>
     </div>
   );
 }

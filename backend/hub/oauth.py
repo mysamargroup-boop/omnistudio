@@ -20,7 +20,9 @@ TARGETS = {
     "youtube": ("google", _GOOGLE, "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"),
     "gdrive": ("google", _GOOGLE, "openid email https://www.googleapis.com/auth/drive.readonly"),
     "facebook": ("meta", _FB_DIALOG, "pages_show_list,pages_read_engagement,pages_manage_posts,business_management"),
-    "instagram": ("meta", _FB_DIALOG, "pages_show_list,pages_read_engagement,business_management,instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights"),
+    "instagram_page": ("meta", _FB_DIALOG, "pages_show_list,pages_read_engagement,business_management,instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights"),
+    "instagram": ("instagram", "https://www.instagram.com/oauth/authorize",
+                  "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_insights"),
     "linkedin": ("linkedin", "https://www.linkedin.com/oauth/v2/authorization", "openid profile w_member_social"),
     "onedrive": ("microsoft", f"{_MS}/authorize", "offline_access User.Read Files.Read"),
 }
@@ -42,6 +44,8 @@ def availability() -> dict[str, bool]:
 def start(user_id: str, target: str) -> tuple[str, str]:
     app, authorize_url, scope = TARGETS[target]
     if not is_configured(app):
+        if target == "instagram":
+            raise ConnectError("Direct Instagram Login needs an Instagram App ID and Secret in Admin → Integrations. Ask your admin to finish setup.")
         raise ConnectError("The admin has not set up this integration yet (Admin → Integrations).")
     state = secrets.token_urlsafe(32)
     run("DELETE FROM oauth_states WHERE expires_at < ?", (time.time(),))
@@ -49,6 +53,8 @@ def start(user_id: str, target: str) -> tuple[str, str]:
         (state, user_id, target, time.time() + 600))
     params = {"client_id": get_config(app)["client_id"], "redirect_uri": redirect_uri(app),
               "response_type": "code", "scope": scope, "state": state}
+    if target == "instagram":
+        params.update(enable_fb_login="0", force_authentication="1")
     if target == "login":
         params.update(prompt="select_account")
     elif app == "google":
@@ -83,6 +89,12 @@ def _exchange(app: str, code: str) -> dict:
     form = {"client_id": config["client_id"], "client_secret": config["client_secret"],
             "code": code, "redirect_uri": redirect_uri(app)}
     with httpx.Client(timeout=30) as client:
+        if app == "instagram":
+            short = _check(client.post("https://api.instagram.com/oauth/access_token",
+                                       data={**form, "grant_type": "authorization_code"}))
+            return _check(client.get("https://graph.instagram.com/access_token", params={
+                "grant_type": "ig_exchange_token", "client_secret": config["client_secret"],
+                "access_token": short["access_token"]}))
         if app == "meta":
             short = _check(client.get(f"{GRAPH}/oauth/access_token", params=form))
             return _check(client.get(f"{GRAPH}/oauth/access_token", params={
@@ -108,6 +120,12 @@ def complete(record: dict, code: str) -> int:
     stored = {"access_token": access, "refresh_token": token.get("refresh_token")}
     bearer = {"Authorization": f"Bearer {access}"}
     with httpx.Client(timeout=30) as client:
+        if target == "instagram":
+            me = _check(client.get("https://graph.instagram.com/v23.0/me",
+                                   params={"fields": "user_id,username"}, headers=bearer))
+            stored["instagram_login"] = True
+            connections.save(user_id, target, str(me["user_id"]), "@" + me["username"], stored, expires_at)
+            return 1
         if target == "youtube":
             items = _check(client.get("https://www.googleapis.com/youtube/v3/channels",
                                       params={"part": "snippet", "mine": "true"}, headers=bearer)).get("items", [])
@@ -127,24 +145,26 @@ def complete(record: dict, code: str) -> int:
             me = _check(client.get("https://api.linkedin.com/v2/userinfo", headers=bearer))
             connections.save(user_id, "linkedin", me["sub"], me.get("name", "LinkedIn profile"), stored, expires_at)
             return 1
+        if target == "instagram_page":
+            pages = _check(client.get(f"{GRAPH}/me/accounts", params={
+                "fields": "instagram_business_account{id,username}", "access_token": access})).get("data", [])
+            profiles = [p["instagram_business_account"] for p in pages if p.get("instagram_business_account")]
+            if not profiles:
+                raise ConnectError("No professional Instagram account linked to the selected Pages.")
+            for ig in profiles:
+                connections.save(user_id, "instagram", ig["id"], "@" + ig.get("username", ig["id"]), stored, expires_at)
+            return len(profiles)
         pages = _check(client.get(f"{GRAPH}/me/accounts", params={
-            "fields": "id,name,access_token,instagram_business_account{id,username}",
-            "limit": 100, "access_token": access})).get("data", [])
-        count = 0
+            "fields": "id,name,access_token", "access_token": access})).get("data", [])
+        if not pages:
+            raise ConnectError("No Facebook Page found on this account.")
         for page in pages:
-            if target == "facebook":
-                connections.save(user_id, "facebook", page["id"], page["name"], {"access_token": page["access_token"]})
-                count += 1
-            elif page.get("instagram_business_account"):
-                ig = page["instagram_business_account"]
-                connections.save(user_id, "instagram", ig["id"], f"@{ig.get('username', ig['id'])}",
-                                 {"access_token": page["access_token"]})
-                count += 1
-        if not count:
-            raise ConnectError(
-                "No Facebook Page found on this account." if target == "facebook" else
-                "No Instagram Business/Creator account linked to your Facebook Pages was found.")
-        return count
+            connections.save(user_id, "facebook", page["id"], page["name"], {"access_token": page["access_token"]})
+        return len(pages)
+
+
+def instagram_graph(conn: dict) -> str:
+    return "https://graph.instagram.com/v23.0" if conn["secrets"].get("instagram_login") else GRAPH
 
 
 def access_token(conn: dict) -> str:

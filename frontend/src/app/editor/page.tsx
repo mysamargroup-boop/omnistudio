@@ -1,5 +1,6 @@
 "use client";
 
+import Spinner from "@/components/ui/Spinner";
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { request } from "@/lib/session";
@@ -61,12 +62,14 @@ export default function EditorPage() {
   );
 
   return (
-    <div className="space-y-4 max-w-4xl w-full mx-auto">
+    <div className="space-y-4 max-w-[1480px] w-full mx-auto">
       <div>
         <h1 className="text-lg font-extrabold text-zinc-900 dark:text-white">Video Editor</h1>
         <p className="text-xs text-zinc-500">Trim, resize, join, add text and music. Then post it from the Social Hub.</p>
       </div>
       <Notice message={message} />
+      {(busy||working) && <Spinner label={working?"Rendering your video…":"Working…"}/>}
+      <div className="grid items-start gap-4 lg:grid-cols-3 [&>section]:min-w-0">
       <Card title="1. Clips" hint="Tick them in the order they should play. Photos show for 3 seconds.">
         <MediaPicker clouds={clouds} run={run} busy={busy} onAdded={async () => { await loadMedia(); }} />
         <div className="max-h-56 overflow-y-auto space-y-1">
@@ -110,7 +113,7 @@ export default function EditorPage() {
         <Button variant="primary" disabled={busy || working || !clips.length} onClick={() => run(async () => {
           await request("/api/editor/jobs", "POST", { ...opts, media_ids: clips, music_id: music || null });
           await loadJobs();
-        }, "Editing started. It appears below when ready.")}>{working ? "Working..." : "Create video"}</Button>
+        }, "Editing started. Check Results when ready.")}>{working ? "Working..." : "Create video"}</Button>
       </Card>
       <Card title="Results">
         {jobs.map((j) => (
@@ -128,6 +131,7 @@ export default function EditorPage() {
         ))}
         {!jobs.length && <p className="text-xs text-zinc-500">Nothing yet.</p>}
       </Card>
+      </div>
     </div>
   );
 }

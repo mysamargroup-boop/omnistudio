@@ -234,3 +234,35 @@ def test_unreadable_saved_secret_is_ignored():
     from database import _readable
 
     assert _readable({"OPENAI_API_KEY": "gAAAAAlost-key", "name": "x"}) == {"name": "x"}
+
+def test_instagram_login(client, monkeypatch):
+    admin = make_admin(client)
+    _, member = make_member(client, admin)
+    client.put("/api/admin/integrations/instagram", headers=admin, json={"client_id":"ig-app", "client_secret":"test"})
+    url = httpx.URL(client.post("/api/social/connect/instagram", headers=member).json()["url"])
+    assert url.host == "www.instagram.com" and url.params["enable_fb_login"] == "0"
+    assert url.params["redirect_uri"].endswith("/callback/instagram")
+
+    def fake_get(self, url, **kwargs):
+        assert url.startswith("https://graph.instagram.com/")
+        data = {"username":"example", "user_id":"42"} if url.endswith("/me") else {"access_token":"long"}
+        return httpx.Response(200, json=data)
+
+    monkeypatch.setattr(httpx.Client, "get", fake_get)
+    monkeypatch.setattr(httpx.Client, "post", lambda *a, **kw: httpx.Response(200, json={"access_token":"short"}))
+    done = client.get("/api/oauth/callback/instagram?state=" + url.params["state"] + "&code=c")
+    assert "Connected 1 account" in done.text
+    assert client.get("/api/social/connections", headers=member).json()["connections"][0]["name"] == "@example"
+
+def test_channel_dashboard(client, monkeypatch):
+    admin = make_admin(client)
+    owner, member = make_member(client, admin)
+    conn = connections.save(owner, "instagram", "42", "@sample",
+                            {"access_token":"test", "instagram_login":True})
+    url = "/api/social/connections/" + conn + "/metrics"
+    assert client.get(url, headers=admin).status_code == 404
+    def fake_get(self, url, **kwargs):
+        assert url.startswith("https://graph.instagram.com/")
+        return httpx.Response(200, request=httpx.Request("GET",url), json={"followers_count":105,"media_count":3})
+    monkeypatch.setattr(httpx.Client,"get",fake_get)
+    assert client.get(url, headers=member).json() == {"metrics":{"Followers":105,"Posts":3}}

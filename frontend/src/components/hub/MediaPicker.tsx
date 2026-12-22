@@ -9,8 +9,9 @@ import { Connection, Media } from "@/components/hub/types";
 export const ACCEPT = ".jpg,.jpeg,.png,.webp,.mp4,.mov,.mp3,.m4a,.wav";
 
 /** Upload from the device or import from a connected drive; `onAdded` gets the stored file. */
-export default function MediaPicker({ clouds, run, busy, onAdded }: {
+export default function MediaPicker({ clouds, run, busy, onAdded, onLocal }: {
   clouds: Connection[];
+  onLocal?: (file:File)=>void;
   run: (action: () => Promise<unknown>, success?: string) => Promise<boolean>;
   busy: boolean;
   onAdded: (media: Media) => Promise<void> | void;
@@ -20,6 +21,14 @@ export default function MediaPicker({ clouds, run, busy, onAdded }: {
   const upload = (files: FileList | null) => {
     const list = Array.from(files ?? []);
     if (!list.length) return;
+    if (onLocal) {
+      if (!/\.(jpg|jpeg|png|webp|mp4|mov)$/i.test(list[0].name) || list[0].size > 500*1024**2 || !list[0].size) {
+        void run(async()=>{throw new Error("Select a photo or video up to 500 MB.")});
+        return;
+      }
+      onLocal(list[0]);
+      return;
+    }
     run(async () => {
       for (const file of list) {
         const body = new FormData();
@@ -31,8 +40,13 @@ export default function MediaPicker({ clouds, run, busy, onAdded }: {
 
   return (
     <div className="space-y-2">
-      <input type="file" multiple accept={ACCEPT} className="text-xs" disabled={busy}
-        onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
+      <label className="flex cursor-pointer flex-col items-center rounded-xl border-2 border-dashed border-emerald-600/45 bg-emerald-500/5 px-2 py-4 text-center text-sm hover:bg-emerald-500/10 focus-within:ring-2"
+        onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)upload(e.dataTransfer.files)}}>
+        <strong className="text-emerald-700 dark:text-emerald-400">↑ Upload from device</strong>
+        <span className="mt-1 text-xs text-zinc-500">{onLocal?"Drop a photo or video · 500 MB max":"Drop media here or choose files"}</span>
+        <input type="file" multiple={!onLocal} accept={onLocal?".jpg,.jpeg,.png,.webp,.mp4,.mov":ACCEPT} className="sr-only" disabled={busy}
+          onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
+      </label>
       {clouds.length > 0 && (
         <Select aria-label="Storage to import from" className={inputClass} value={source} onChange={(e) => setSource(e.target.value)}>
           <option value="">Import from a connected drive...</option>

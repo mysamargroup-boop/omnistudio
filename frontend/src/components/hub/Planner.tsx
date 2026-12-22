@@ -30,18 +30,19 @@ export function Calendar({ posts, onOpen }: { posts: Post[]; onOpen: (post: Post
     <Card title={month.toLocaleString(undefined, { month: "long", year: "numeric" })} hint="Click a draft or scheduled post to edit it.">
       <div className="flex gap-2">
         <Button onClick={() => move(-1)}>Previous</Button>
+        <Button variant="primary" onClick={()=>setMonth(new Date(new Date().getFullYear(),new Date().getMonth(),1))}>Today</Button>
         <Button onClick={() => move(1)}>Next</Button>
       </div>
       <div className="overflow-x-auto">
-        <div className="grid grid-cols-7 gap-1 min-w-[560px]">
-          {DAYS.map((d) => <div key={d} className="text-[11px] font-bold text-zinc-500 px-1">{d}</div>)}
+        <div className="grid grid-cols-7 gap-1 sm:gap-2">
+          {DAYS.map((d) => <div key={d} className="text-[11px] font-bold text-zinc-500 text-center uppercase py-2">{d}</div>)}
           {Array.from({ length: offset }, (_, i) => <div key={`e${i}`} />)}
           {Array.from({ length: days }, (_, i) => (
-            <div key={i} className="min-h-20 rounded-lg border border-zinc-200 dark:border-white/10 p-1 space-y-1">
-              <div className="text-[11px] text-zinc-500">{i + 1}</div>
+            <div key={i} className={"min-w-0 min-h-16 sm:min-h-24 rounded-xl border p-1 sm:p-2 space-y-1 transition hover:border-emerald-500 "+(new Date(month.getFullYear(),month.getMonth(),i+1).toDateString()===new Date().toDateString()?"border-emerald-500 bg-emerald-500/10":"border-zinc-200 dark:border-white/10")}>
+              <div className="text-xs font-semibold text-center sm:text-left">{i + 1}</div>
               {on(i + 1).map((p) => (
                 <button key={p.id} type="button" onClick={() => onOpen(p)} title={`${p.title} (${p.status})`}
-                  className={`block w-full text-left truncate rounded bg-zinc-100 dark:bg-white/[0.06] px-1 text-[10px] cursor-pointer ${STATUS[p.status] ?? ""}`}>
+                  className={`block w-full text-left truncate rounded-lg py-1 bg-zinc-100 dark:bg-white/[0.06] px-1 text-[10px] cursor-pointer ${STATUS[p.status] ?? ""}`}>
                   {new Date(p.scheduled_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} {p.title}
                 </button>
               ))}

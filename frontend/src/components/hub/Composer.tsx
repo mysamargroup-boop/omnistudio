@@ -37,6 +37,14 @@ export default function Composer({ connections, media, snippets, draft, setDraft
   const social = connections.filter((c) => c.kind === "social");
   const platforms = [...new Set(social.filter((c) => draft.targets.includes(c.id)).map((c) => c.platform))];
   const selected = media.find((m) => m.id === draft.media_id);
+  const [local,setLocal] = useState<File|null>(null);
+  const [preview,setPreview] = useState("");
+  const [showPreview,togglePreview] = useState(false);
+  React.useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview]);
+  const src = local ? preview : selected ? fileUrl(selected.id) : "";
+  const isVideo=local ? /\.(mp4|mov)$/i.test(local.name) : selected?.mime.startsWith("video");
+  const [view,setView] = useState("");
+  const platform = platforms.includes(view)?view:platforms[0];
   const limit = Math.min(...platforms.map((p) => LIMITS[p] ?? 5000), 5000);
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -92,8 +100,19 @@ export default function Composer({ connections, media, snippets, draft, setDraft
   });
 
   const save = (mode: "publish" | "draft" | "queue") => run(async () => {
+    if(mode==="publish" && draft.when && new Date(draft.when).getTime()<=Date.now()) throw new Error("Choose a future time or clear the schedule.");
+    let mediaId=draft.media_id;
+    if(local){
+      const form=new FormData();
+      form.append("file",local);
+      const stored=await request<Media>("/api/social/media","POST",form);
+      mediaId=stored.id;
+      set({media_id:mediaId});
+      setLocal(null);
+      await reloadMedia();
+    }
     const body = {
-      mode, title: draft.title, text: draft.text, media_id: draft.media_id || null, targets: draft.targets,
+      mode, title: draft.title, text: draft.text, media_id: mediaId || null, targets: draft.targets,
       options: draft.options,
       youtube_privacy: String(option("youtube", "privacy") || "public"),
       scheduled_at: mode !== "queue" && draft.when ? new Date(draft.when).toISOString() : null,
@@ -115,12 +134,18 @@ export default function Composer({ connections, media, snippets, draft, setDraft
     <>
       {draft.id && (
         <p className="text-xs rounded-xl bg-amber-500/10 px-3 py-2">
-          Editing a saved post. <button type="button" className="underline cursor-pointer" onClick={() => setDraft(emptyDraft)}>Start a new one instead</button>
+          Editing a saved post. <button type="button" className="underline cursor-pointer" onClick={() => {setLocal(null);setDraft(emptyDraft)}}>Start a new one instead</button>
         </p>
       )}
-      <Card title="1. Media" hint="Upload, or import from a connected drive. Up to 500 MB per file.">
-        <MediaPicker clouds={connections.filter((c) => c.kind === "cloud")} run={run} busy={busy}
-          onAdded={async (m) => { await reloadMedia(); set({ media_id: m.id }); }} />
+      <div className="sticky top-1 z-10 flex rounded-xl bg-[var(--bg-secondary)] p-1 shadow-sm xl:hidden">
+        {["Compose","Preview"].map((name,i)=><button key={name} onClick={()=>togglePreview(!!i)} className={"flex-1 rounded-lg py-2 text-xs font-semibold "+(showPreview===!!i?"bg-emerald-700 text-white":"")}>{name}</button>)}
+      </div>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className={"min-w-0 space-y-3 "+(showPreview?"hidden xl:block":"")}>
+      <Card title="Media" hint="Device preview stays local until save or publish. Cloud imports use storage immediately.">
+        <MediaPicker onLocal={file=>{setLocal(file);setPreview(URL.createObjectURL(file));set({media_id:""})}} clouds={connections.filter((c) => c.kind === "cloud")} run={run} busy={busy}
+          onAdded={async (m) => { await reloadMedia(); setLocal(null); set({ media_id: m.id }); }} />
+        {local ? <div className="flex items-center gap-2 text-xs"><span className="flex-1 truncate">{local.name}</span><Button disabled={busy} onClick={()=>setLocal(null)}>Remove</Button></div> :
         <div className="flex gap-2 items-center">
           <Select aria-label="Media file" className={inputClass} value={draft.media_id} onChange={(e) => set({ media_id: e.target.value })}>
             <option value="">Text only (no file)</option>
@@ -133,13 +158,10 @@ export default function Composer({ connections, media, snippets, draft, setDraft
               await reloadMedia();
             })}>Delete file</Button>
           )}
-        </div>
-        {selected && (selected.mime.startsWith("video")
-          ? <video src={fileUrl(selected.id)} controls className="max-h-64 rounded-xl" />
-          : <img src={fileUrl(selected.id)} alt={selected.name} className="max-h-64 rounded-xl" />)}
+        </div>}
+        <p className="text-xs text-zinc-500">2 GB library limit · delete unused files to free space.</p>
       </Card>
-
-      <Card title="2. Accounts">
+      <Card title="Accounts">
         <div className="flex flex-wrap gap-2">
           {social.map((c) => (
             <label key={c.id} className="flex items-center gap-2 rounded-xl border border-zinc-200 dark:border-white/10 px-3 py-2 text-xs cursor-pointer">
@@ -152,7 +174,9 @@ export default function Composer({ connections, media, snippets, draft, setDraft
         </div>
       </Card>
 
-      <Card title="3. AI helper" hint="Uses your own AI key (AI keys tab).">
+      <details className="rounded-xl border border-zinc-200 p-3 dark:border-white/10">
+        <summary className="cursor-pointer text-sm font-bold">AI caption assistant</summary>
+      <Card title="AI helper" hint="Manage AI keys in account settings.">
         <input aria-label="What is this post about?" className={inputClass} placeholder="What is this post about?" value={ai.brief} onChange={(e) => setAi({ ...ai, brief: e.target.value })} />
         <div className="flex flex-wrap gap-2 items-center">
           <Select aria-label="Tone" className={`${inputClass} !w-auto`} value={ai.tone} onChange={(e) => setAi({ ...ai, tone: e.target.value })}>
@@ -183,9 +207,12 @@ export default function Composer({ connections, media, snippets, draft, setDraft
         )}
       </Card>
 
-      <Card title="4. Write" hint="The main caption is used everywhere unless a platform below has its own.">
+      </details>
+      </div>
+      <div className={"min-w-0 space-y-3 "+(showPreview?"hidden xl:block":"")}>
+      <Card title="Write">
         <input aria-label="Title" className={inputClass} placeholder="Title" maxLength={100} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
-        <textarea aria-label="Caption / description" className={inputClass} rows={5} placeholder="Caption / description" maxLength={5000} value={draft.text}
+        <textarea aria-label="Caption / description" className={inputClass} rows={4} placeholder="Caption / description" maxLength={5000} value={draft.text}
           onChange={(e) => set({ text: e.target.value })} />
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
           <span className={draft.text.length > limit ? "text-rose-500" : ""}>{draft.text.length} / {limit}</span>
@@ -204,7 +231,7 @@ export default function Composer({ connections, media, snippets, draft, setDraft
         </div>
 
         {platforms.includes("instagram") && (
-          <details className="rounded-xl border border-zinc-200 dark:border-white/10 p-3 space-y-2" open>
+          <details className="rounded-xl border border-zinc-200 dark:border-white/10 p-3 space-y-2">
             <summary className="text-xs font-bold cursor-pointer">Instagram options</summary>
             {field("instagram", "caption", "Instagram caption (optional, overrides main)", true)}
             {field("instagram", "first_comment", "First comment (hashtags go well here)")}
@@ -213,7 +240,7 @@ export default function Composer({ connections, media, snippets, draft, setDraft
           </details>
         )}
         {platforms.includes("youtube") && (
-          <details className="rounded-xl border border-zinc-200 dark:border-white/10 p-3 space-y-2" open>
+          <details className="rounded-xl border border-zinc-200 dark:border-white/10 p-3 space-y-2">
             <summary className="text-xs font-bold cursor-pointer">YouTube options</summary>
             {field("youtube", "title", "YouTube title (max 100)")}
             {field("youtube", "caption", "Description (optional, overrides main)", true)}
@@ -243,11 +270,15 @@ export default function Composer({ connections, media, snippets, draft, setDraft
         )}
       </Card>
 
-      <Card title="5. Publish">
-        <label className="text-xs text-zinc-500">Date and time (empty = post now)
-          <input aria-label="Date and time to publish" type="datetime-local" className={inputClass} value={draft.when} onChange={(e) => set({ when: e.target.value })} />
+      <Card title="Publish">
+        <label className="text-xs text-zinc-500">Schedule · local time
+          <input aria-label="Date and time to publish" type="datetime-local" className={inputClass+" mt-2 cursor-pointer rounded-xl border-emerald-600/30 bg-emerald-500/5"}  value={draft.when} onChange={(e) => set({ when: e.target.value })} />
         </label>
-        <div className="flex flex-wrap gap-2">
+        <div className="mt-2 flex flex-wrap gap-2 text-xs">
+          {[1,24].map(hours=><button type="button" key={hours} className="cursor-pointer rounded-lg bg-emerald-500/10 px-2 py-1" onClick={()=>set({when:toLocalInput(new Date(Date.now()+hours*3600000).toISOString())})}>{hours===1?"In 1 hour":"Tomorrow"}</button>)}
+          {draft.when&&<button type="button" onClick={()=>set({when:""})}>Clear</button>}
+        </div>
+        <div className="flex flex-wrap gap-2 pt-3">
           <Button variant="primary" disabled={busy || !draft.targets.length} onClick={() => save("publish")}>
             {draft.when ? "Schedule" : "Post now"}
           </Button>
@@ -255,6 +286,23 @@ export default function Composer({ connections, media, snippets, draft, setDraft
           <Button disabled={busy} onClick={() => save("draft")}>Save draft</Button>
         </div>
       </Card>
+      </div>
+      <div className={"min-w-0 space-y-3 xl:sticky xl:top-20 "+(!showPreview?"hidden xl:block":"")}>
+        <Card title="Live preview">
+          <div className="flex flex-wrap gap-2">
+            {platforms.map(p=><button key={p} onClick={()=>setView(p)} aria-pressed={p===platform} className={"flex items-center gap-2 rounded-lg px-2 py-1 text-xs capitalize "+(p===platform?"ring-1 ring-emerald-600":"")}>
+              <SocialIcon platform={p} size={20}/>{p}</button>)}
+          </div>
+          <p className="truncate text-xs font-bold">{social.filter(c=>c.platform===platform&&draft.targets.includes(c.id)).map(c=>c.name).join(", ")||"Your post"}</p>
+          {src ? (isVideo ? <video key={src} controls src={src} className="h-52 w-full rounded-xl bg-black object-contain"/> :
+            <img src={src} className="h-52 w-full rounded-xl object-contain" alt="Post preview"/>) :
+            <div className="grid h-32 place-items-center rounded-xl bg-zinc-500/5 text-xs text-zinc-500">Photo or video preview</div>}
+          <div className="max-h-36 overflow-auto text-sm whitespace-pre-wrap break-words"><b>{String(option(platform,"title")||draft.title)}</b>
+            <p>{String(option(platform,"caption")||draft.text||"Your caption appears here")}</p></div>
+          {draft.when && <p className="text-xs text-emerald-600">{new Date(draft.when).toLocaleString()}</p>}
+        </Card>
+      </div>
+      </div>
     </>
   );
 }

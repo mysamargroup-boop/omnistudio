@@ -1,4 +1,5 @@
 """Social Hub: connections, cloud files, media, posts and automations. Everything is per user."""
+import httpx
 import json
 import time
 import uuid
@@ -112,6 +113,38 @@ def list_connections(user: dict = Depends(current_user)):
     return {"connections": connections.listing(user["user_id"]), "available": oauth.availability()}
 
 
+@router.get("/connections/{conn_id}/metrics")
+def channel_metrics(conn_id: str, user: dict = Depends(current_user)):
+    _need(user, "social.analytics")
+    conn = connections.get(conn_id, user["user_id"])
+    if not conn or conn["kind"] != "social":
+        raise HTTPException(status_code=404, detail="Channel not found.")
+    platform = conn["platform"]
+    if platform == "linkedin":
+        return {"metrics": {}}
+    try:
+        token = oauth.access_token(conn)
+        with httpx.Client(timeout=15) as client:
+            headers = {"Authorization": f"Bearer {token}"}
+            if platform == "youtube":
+                result = client.get("https://www.googleapis.com/youtube/v3/channels",
+                                    params={"part":"statistics","id":conn["external_id"]}, headers=headers)
+                stats = result.raise_for_status().json()["items"][0]["statistics"]
+                labels = {"subscriberCount":"Subscribers","viewCount":"Views","videoCount":"Videos"}
+                if stats.get("hiddenSubscriberCount"):
+                    labels.pop("subscriberCount")
+            else:
+                ig = platform == "instagram"
+                graph = oauth.instagram_graph(conn) if ig else oauth.GRAPH
+                labels = {"followers_count":"Followers","follows_count":"Following","media_count":"Posts"} if ig else {
+                    "followers_count":"Followers","fan_count":"Page likes"}
+                result = client.get(f"{graph}/{conn['external_id']}", params={"fields":",".join(labels)}, headers=headers)
+                stats = result.raise_for_status().json()
+        return {"metrics": {label:int(stats[k]) for k,label in labels.items() if stats.get(k) is not None}}
+    except (httpx.HTTPError, oauth.ConnectError, ValueError, KeyError, IndexError, TypeError):
+        raise HTTPException(status_code=502, detail="Live metrics unavailable. Check channel access or reconnect.") from None
+
+
 @router.post("/connect/{target}")
 def connect(target: str, request: Request, response: Response, user: dict = Depends(current_user)):
     if target == "login" or target not in oauth.TARGETS:
@@ -181,6 +214,10 @@ def media_file(media_id: str, user: dict = Depends(current_user)):
 
 @router.delete("/media/{media_id}")
 def delete_media(media_id: str, user: dict = Depends(current_user)):
+    pending = rows("SELECT media_urls FROM publish_posts WHERE owner_id = ? "
+                   "AND status NOT IN ('published','cancelled')", (user["user_id"],))
+    if any(media_id in json.loads(p["media_urls"] or "[]") for p in pending):
+        raise HTTPException(status_code=409, detail="A saved post still uses this file. Remove it from that post first.")
     if not media.delete(media_id, user["user_id"]):
         raise HTTPException(status_code=404, detail="File not found")
     return {"success": True}

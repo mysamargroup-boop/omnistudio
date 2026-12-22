@@ -6,7 +6,8 @@ import { useAuth } from "@/context/AuthContext";
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { request } from "@/lib/session";
-import AiKeys from "@/components/hub/AiKeys";
+import { Trend, useConnect } from "@/components/hub/Workspace";
+import Spinner from "@/components/ui/Spinner";
 import { Button, Card, Notice, inputClass, useAction, Select } from "@/components/hub/ui";
 import { Connection, browserZone } from "@/components/hub/types";
 
@@ -68,42 +69,19 @@ export default function InsightsPage() {
   const [report, setReport] = useState<Report | null>(null);
   const [aiReport, setAiReport] = useState("");
   const [language, setLanguage] = useState("Hinglish");
-  const [showKeys, setShowKeys] = useState(false);
-  const { message, setMessage, busy, run } = useAction();
+
+  const { message, busy, run } = useAction();
 
   const load = useCallback(async () => {
     const data = await request<{ accounts: Connection[]; public_lookup: boolean }>("/api/insights/accounts");
     setAccounts(data.accounts);
     setPublicLookup(data.public_lookup);
-    setChoice((c) => c || data.accounts[0]?.id || "");
+    const requested=new URLSearchParams(location.search).get("account");
+    setChoice(c=>c || data.accounts.find(a=>a.id===requested)?.id || data.accounts[0]?.id || "");
   }, []);
   useEffect(() => { run(load); }, [run, load]);
 
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin && !event.origin.endsWith("flairloop.com")) return;
-      if (event.data?.source !== "omnistudio-oauth") return;
-      setMessage({ text: event.data.message, error: !event.data.ok });
-      load();
-    };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, [load, setMessage]);
-
-  const connect = () => {
-    const popup = window.open("about:blank", "omnistudio-connect", "width=600,height=720");
-    run(async () => {
-      try {
-        const data = await request<{ url: string }>("/api/social/connect/instagram", "POST");
-        if (!popup) throw new Error("Please allow popups for this site and try again.");
-        popup.location.href = data.url;
-      } catch (err) {
-        popup?.close();
-        throw err;
-      }
-    });
-  };
-
+  const {connect,feedback}=useConnect(load);
   const analyse = (body: { connection_id?: string; username?: string }) => {
     setReport(null);
     setAiReport("");
@@ -119,13 +97,15 @@ export default function InsightsPage() {
   ] : [];
 
   return (
-    <div className="space-y-4 max-w-4xl w-full mx-auto">
+    <div className="space-y-4 max-w-[1480px] w-full mx-auto">
       <div>
         <h1 className="text-lg font-extrabold text-zinc-900 dark:text-white">Instagram analysis</h1>
         <p className="text-xs text-zinc-500">{can("social.publish") && can("social.connect") ? "Connect an Instagram professional account to review its performance." : "Review your available Instagram reports."}</p>
       </div>
       <Notice message={message} />
-      <Card title="Your connected account" hint="Full data: reach, saves, shares and audience. Needs a Business or Creator account linked to a Facebook Page.">
+      {feedback}
+      <div className="grid gap-4 lg:grid-cols-2">
+      <Card title="Your connected account" hint="Full data: reach, saves, shares and audience. Use Instagram Login with a Business or Creator account.">
         <div className="flex flex-wrap gap-2">
           {accounts.length > 0 && (
             <Select aria-label="Instagram account" className={`${inputClass} !w-auto`} value={choice} onChange={(e) => setChoice(e.target.value)}>
@@ -134,16 +114,17 @@ export default function InsightsPage() {
           )}
           {choice && <Button variant="primary" disabled={busy} onClick={() => analyse({ connection_id: choice })}>Analyse</Button>}
           {can("social.publish") && can("social.connect") &&
-            <Button className="inline-flex items-center gap-2" disabled={busy} onClick={connect}><SocialIcon platform="instagram" size={24} />Connect Instagram</Button>}
+            <Button className="inline-flex items-center gap-2" disabled={busy} onClick={()=>connect("instagram")}><SocialIcon platform="instagram" size={24} />Connect Instagram</Button>}
         </div>
       </Card>
       <Card title="Any public profile" hint={publicLookup ? "Public data only: followers and the latest posts." : "Not switched on by the admin yet."}>
         <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); analyse({ username }); }}>
-          <input aria-label="username" className={`${inputClass} !w-64`} placeholder="username" value={username} onChange={(e) => setUsername(e.target.value)} />
+          <input aria-label="username" className={`${inputClass} min-w-0 flex-1`} placeholder="username" value={username} onChange={(e) => setUsername(e.target.value)} />
           <Button type="submit" variant="primary" disabled={busy || !publicLookup || !username}>Analyse profile</Button>
         </form>
       </Card>
-      {busy && <p className="text-xs text-zinc-500">Working, this can take a minute...</p>}
+      </div>
+      {busy && <div role="status" className="flex justify-center p-6"><Spinner label="Preparing your analysis…" /></div>}
 
       {report && (
         <>
@@ -173,13 +154,12 @@ export default function InsightsPage() {
               <Button variant="primary" disabled={busy} onClick={() => run(async () => {
                 setAiReport((await request<{ report: string }>("/api/insights/report", "POST", { report, language })).report);
               })}>Write report</Button>
-              <Button onClick={() => setShowKeys(!showKeys)}>AI keys</Button>
+              <Link href="/account#keys" className="text-xs underline">AI key settings</Link>
             </div>
             {aiReport && <div className="text-xs whitespace-pre-wrap">{aiReport}</div>}
           </Card>
-          {showKeys && <AiKeys />}
-          <Bars title="Engagement by post (oldest to newest)" unit="likes + comments"
-            rows={report.timeline.map((t, i) => ({ label: `${t.date}${report.timeline.findIndex((x) => x.date === t.date) === i ? "" : ` (${i})`}`, value: t.engagement }))} />
+          <div className="grid gap-4 lg:grid-cols-2">
+          <Card title="Engagement trend" hint="Likes and comments per post · oldest to newest"><Trend data={report.timeline}/></Card>
           <Bars title="Average engagement by format" rows={groups(report.by_type)} />
           <Bars title="Average engagement by weekday" rows={groups(report.by_day)} />
           <Bars title="Best hours (your time)" rows={groups(report.by_hour)} />
@@ -190,6 +170,7 @@ export default function InsightsPage() {
           ))}
           <Posts title="Top posts" posts={report.top_posts} />
           <Posts title="Weakest posts" posts={report.weak_posts} />
+          </div>
           {can("social.publish") && <p className="text-[11px] text-zinc-500">Plan your next posts in the <Link className="underline" href="/social">Social Hub</Link>.</p>}
         </>
       )}
