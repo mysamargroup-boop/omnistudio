@@ -14,8 +14,8 @@ const DOES = [
 
 const GOOGLE_DATA = [
   ["Sign in with Google", "Your name and email address, only to identify your account."],
-  ["YouTube", "Upload the videos you choose, and show the name of the connected channel."],
-  ["Google Drive (read only)", "List your files and import the ones you pick. Nothing in your Drive is changed or deleted."],
+  ["YouTube", "Upload the videos you choose with your title and description (youtube.upload), and show your own channel's videos and statistics in Analytics (youtube.readonly)."],
+  ["Google Drive (only files you pick)", "You choose photos, videos or folders in Google's own picker; we list and download only those to post them (drive.file). Nothing in your Drive is changed or deleted."],
 ];
 
 /** Public home page: says what the app is and what it does with connected accounts, without signing in. */
