@@ -52,7 +52,7 @@ export function useConnect(reload: () => Promise<void>) {
   const feedback = result && <dialog ref={el=>{if(el&&!el.open) el.showModal()}} onCancel={()=>setResult(null)}
     aria-label="Connection result" className="m-auto w-[min(390px,90vw)] rounded-3xl border border-zinc-200 bg-[var(--bg-secondary)] text-inherit p-6 shadow-xl backdrop:bg-black/40">
     <button aria-label="Close" className="float-right cursor-pointer" onClick={()=>setResult(null)}><X size={20}/></button>
-    <SocialIcon platform={result.platform.replace("_page","")} size={36}/>
+    <SocialIcon platform={result.platform.replace(/_(page|auto)$/,"")} size={36}/>
     <h2 className="my-3 flex items-center gap-2 text-lg font-bold">{result.ok ? <><CheckCircle className="text-emerald-600"/>Connected</> : <><AlertCircle className="text-rose-500"/>Connection failed</>}</h2>
     <p className="text-sm">{result.message}</p>
   </dialog>;
@@ -100,6 +100,6 @@ export function Activity({account,posts}:{account:Connection;posts:Post[]}) {
       <div key={k} className="rounded-xl bg-zinc-500/5 p-3 text-xs capitalize">{k}<strong className="block text-xl">{own.filter(p=>p.status===k).length}</strong></div>)}</div>
     <h3 className="text-sm font-semibold">Published posts · 14 days</h3>
     <Trend data={trend}/>
-    {allowed&&account.platform==="instagram"&&<a className="text-sm font-bold text-emerald-600" href={"/insights?account="+encodeURIComponent(account.id)}>Open Instagram insights →</a>}
+    {allowed&&(account.platform==="instagram"||account.platform==="youtube")&&<a className="text-sm font-bold text-emerald-600" href={"/insights?account="+encodeURIComponent(account.id)}>Open full analytics →</a>}
   </Card>;
 }

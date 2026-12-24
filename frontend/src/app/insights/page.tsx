@@ -6,19 +6,23 @@ import { useAuth } from "@/context/AuthContext";
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { request } from "@/lib/session";
-import { Trend, useConnect } from "@/components/hub/Workspace";
+import { useConnect } from "@/components/hub/Workspace";
+import PostGrid from "@/components/insights/PostGrid";
+import UploadCharts, { ChannelPost, formatName } from "@/components/insights/UploadCharts";
 import Spinner from "@/components/ui/Spinner";
 import { Button, Card, Notice, inputClass, useAction, Select } from "@/components/hub/ui";
 import { Connection, browserZone } from "@/components/hub/types";
 
 interface Group { label: string; posts: number; avg: number }
-interface PostStat { type: string; caption: string; likes: number; comments: number; views?: number; reach?: number; saved?: number; shares?: number; url: string }
+interface PostStat { type: string; caption: string; likes: number | null; comments: number | null; views?: number; reach?: number; saved?: number; shares?: number; url: string }
 interface Report {
-  profile: { username: string; name?: string; bio: string; followers: number; following: number; total_posts: number; website?: string };
+  platform: "instagram" | "youtube";
+  profile: { username: string; name?: string; bio: string; followers: number | null; following?: number; total_posts: number; total_views?: number; website?: string };
+  recommendations: { priority: "high" | "medium" | "low"; title: string; text: string }[];
+  posts: ChannelPost[];
   summary: Record<string, number>;
   by_type: Group[]; by_day: Group[]; by_hour: Group[]; caption_length: Group[]; hashtags: Group[];
   top_posts: PostStat[]; weak_posts: PostStat[]; tips: string[];
-  timeline: { date: string; engagement: number }[];
   account: { last_28_days?: Record<string, number>; audience?: Record<string, { label: string; value: number }[]>; note?: string };
 }
 
@@ -39,7 +43,7 @@ function Bars({ title, rows, unit = "avg" }: { title: string; rows: { label: str
   );
 }
 
-const groups = (list: Group[]) => list.map((g) => ({ label: g.label, value: g.avg, note: `${g.posts} posts` }));
+const groups = (list: Group[]) => list.map((g) => ({ label: formatName(g.label), value: g.avg, note: `${g.posts} posts` }));
 
 function Posts({ title, posts }: { title: string; posts: PostStat[] }) {
   if (!posts.length) return null;
@@ -49,7 +53,7 @@ function Posts({ title, posts }: { title: string; posts: PostStat[] }) {
         <div key={i} className="rounded-xl border border-zinc-200 dark:border-white/10 p-3 text-xs space-y-1">
           <p className="line-clamp-2">{p.caption || "(no caption)"}</p>
           <p className="text-zinc-500">
-            {p.type} · {p.likes} likes · {p.comments} comments
+            {formatName(p.type)}{p.likes != null && ` · ${p.likes} likes`}{p.comments != null && ` · ${p.comments} comments`}
             {p.views != null && ` · ${p.views} views`}{p.reach != null && ` · ${p.reach} reach`}
             {p.saved != null && ` · ${p.saved} saves`}{p.shares != null && ` · ${p.shares} shares`}
             {p.url && <> · <a className="underline" href={p.url} target="_blank" rel="noreferrer">open</a></>}
@@ -89,7 +93,12 @@ export default function InsightsPage() {
   };
 
   const s = report?.summary;
-  const tiles: [string, number | undefined][] = report && s ? [
+  const youtube = report?.platform === "youtube";
+  const tiles: [string, number | null | undefined][] = report && s ? youtube ? [
+    ["Subscribers", report.profile.followers], ["Total views", report.profile.total_views], ["Videos", report.profile.total_posts],
+    ["Likes + comments per 100 views", s.engagement_rate], ["Avg views", s.avg_views], ["Avg likes", s.avg_likes],
+    ["Avg comments", s.avg_comments], ["Videos per week", s.posts_per_week],
+  ] : [
     ["Followers", report.profile.followers], ["Following", report.profile.following], ["Total posts", report.profile.total_posts],
     ["Engagement rate %", s.engagement_rate], ["Avg likes", s.avg_likes], ["Avg comments", s.avg_comments],
     ["Posts per week", s.posts_per_week], ["Avg views", s.avg_views], ["Avg reach", s.avg_reach],
@@ -99,25 +108,27 @@ export default function InsightsPage() {
   return (
     <div className="space-y-4 max-w-[1480px] w-full mx-auto">
       <div>
-        <h1 className="text-lg font-extrabold text-zinc-900 dark:text-white">Instagram analysis</h1>
-        <p className="text-xs text-zinc-500">{can("social.publish") && can("social.connect") ? "Connect an Instagram professional account to review its performance." : "Review your available Instagram reports."}</p>
+        <h1 className="text-lg font-extrabold text-zinc-900 dark:text-white">Channel analytics</h1>
+        <p className="text-xs text-zinc-500">{can("social.publish") && can("social.connect") ? "See what works on your Instagram and YouTube channels, and what to post next." : "Review your available reports."}</p>
       </div>
       <Notice message={message} />
       {feedback}
       <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Your connected account" hint="Full data: reach, saves, shares and audience. Use Instagram Login with a Business or Creator account.">
+      <Card title="Your connected account" hint="Instagram: reach, saves, shares and audience (Business or Creator account). YouTube: views, likes and comments.">
         <div className="flex flex-wrap gap-2">
           {accounts.length > 0 && (
-            <Select aria-label="Instagram account" className={`${inputClass} !w-auto`} value={choice} onChange={(e) => setChoice(e.target.value)}>
-              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            <Select aria-label="Account" className={`${inputClass} !w-auto`} value={choice} onChange={(e) => setChoice(e.target.value)}>
+              {accounts.map((a) => <option key={a.id} data-platform={a.platform} value={a.id}>{a.name}</option>)}
             </Select>
           )}
           {choice && <Button variant="primary" disabled={busy} onClick={() => analyse({ connection_id: choice })}>Analyse</Button>}
           {can("social.publish") && can("social.connect") &&
             <Button className="inline-flex items-center gap-2" disabled={busy} onClick={()=>connect("instagram")}><SocialIcon platform="instagram" size={24} />Connect Instagram</Button>}
+          {can("social.publish") && can("social.connect") &&
+            <Button className="inline-flex items-center gap-2" disabled={busy} onClick={()=>connect("youtube")}><SocialIcon platform="youtube" size={24} />Connect YouTube</Button>}
         </div>
       </Card>
-      <Card title="Any public profile" hint={publicLookup ? "Public data only: followers and the latest posts." : "Not switched on by the admin yet."}>
+      <Card title="Any public Instagram profile" hint={publicLookup ? "Public data only: followers and the latest posts." : "Not switched on by the admin yet."}>
         <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); analyse({ username }); }}>
           <input aria-label="username" className={`${inputClass} min-w-0 flex-1`} placeholder="username" value={username} onChange={(e) => setUsername(e.target.value)} />
           <Button type="submit" variant="primary" disabled={busy || !publicLookup || !username}>Analyse profile</Button>
@@ -128,13 +139,13 @@ export default function InsightsPage() {
 
       {report && (
         <>
-          <Card title={`@${report.profile.username}`} hint={report.profile.name ?? ""}>
+          <Card title={<><SocialIcon platform={report.platform} size={26} />{`@${report.profile.username}`}</>} hint={report.profile.name ?? ""}>
             <p className="text-xs whitespace-pre-line">{report.profile.bio}</p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {tiles.map(([label, value]) => (
                 <div key={label} className="rounded-xl bg-zinc-100 dark:bg-white/[0.04] p-3">
                   <p className="text-[11px] text-zinc-500">{label}</p>
-                  <p className="text-lg font-extrabold">{(value ?? 0).toLocaleString()}</p>
+                  <p className="text-lg font-extrabold">{value == null ? "Hidden" : value.toLocaleString()}</p>
                 </div>
               ))}
             </div>
@@ -143,9 +154,18 @@ export default function InsightsPage() {
             )}
             {report.account.note && <p className="text-[11px] text-zinc-500">{report.account.note}</p>}
           </Card>
-          <Card title="What to do">
-            {report.tips.map((t, i) => <p key={i} className="text-xs">• {t}</p>)}
+          <UploadCharts key={report.profile.username} posts={report.posts} youtube={youtube} />
+          <Card title="What to do next" hint="Most important first.">
+            {report.recommendations.map((r) => (
+              <div key={r.title} className="flex items-start gap-3 text-xs">
+                <span className={`w-16 shrink-0 rounded-lg py-1 text-center font-bold capitalize ${r.priority === "high" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : r.priority === "medium" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-zinc-500/10 text-zinc-600 dark:text-zinc-300"}`}>{r.priority}</span>
+                <p><b>{r.title}.</b> {r.text}</p>
+              </div>
+            ))}
+            {report.tips.length > 0 && <details className="text-xs"><summary className="cursor-pointer font-semibold">More observations</summary>
+              {report.tips.map((t) => <p key={t} className="mt-1">{t}</p>)}</details>}
           </Card>
+          <PostGrid posts={report.posts} />
           <Card title="AI report" hint="Written with your own AI key.">
             <div className="flex flex-wrap gap-2">
               <Select aria-label="Report language" className={`${inputClass} !w-auto`} value={language} onChange={(e) => setLanguage(e.target.value)}>
@@ -159,11 +179,10 @@ export default function InsightsPage() {
             {aiReport && <div className="text-xs whitespace-pre-wrap">{aiReport}</div>}
           </Card>
           <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="Engagement trend" hint="Likes and comments per post · oldest to newest"><Trend data={report.timeline}/></Card>
-          <Bars title="Average engagement by format" rows={groups(report.by_type)} />
-          <Bars title="Average engagement by weekday" rows={groups(report.by_day)} />
+          <Bars title={youtube ? "Average views by length" : "Average engagement by format"} rows={groups(report.by_type)} />
+          <Bars title={youtube ? "Average views by weekday" : "Average engagement by weekday"} rows={groups(report.by_day)} />
           <Bars title="Best hours (your time)" rows={groups(report.by_hour)} />
-          <Bars title="Caption length" rows={groups(report.caption_length)} />
+          {!youtube && <Bars title="Caption length" rows={groups(report.caption_length)} />}
           <Bars title="Hashtags" rows={groups(report.hashtags)} />
           {Object.entries(report.account.audience ?? {}).map(([key, list]) => (
             <Bars key={key} title={`Audience: ${key}`} unit="followers" rows={list} />

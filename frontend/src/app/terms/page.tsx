@@ -69,6 +69,16 @@ export default function TermsOfServicePage() {
               The platform is architected for continuous Docker-based self-hosting on your private VPS infrastructure. Automated backups, health probes, and rate-limiting middleware are provided to ensure stable studio operation.
             </p>
           </section>
+
+          <section className="space-y-2">
+            <h2 className="text-sm font-bold font-heading text-zinc-950 dark:text-zinc-200 uppercase tracking-wider font-mono">
+              5. YouTube and Other Connected Services
+            </h2>
+            <p>
+              OmniStudio uses YouTube API Services to upload the videos you choose and to show your channel analytics. By connecting a YouTube channel you agree to be bound by the{" "}
+              <a className="underline" href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">YouTube Terms of Service</a>. Posts to Instagram, Facebook, LinkedIn and WhatsApp are also subject to Meta&apos;s and LinkedIn&apos;s own terms.
+            </p>
+          </section>
         </div>
       </div>
     </div>

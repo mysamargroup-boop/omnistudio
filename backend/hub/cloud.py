@@ -60,8 +60,12 @@ def list_folder(conn: dict, folder: str = "") -> list[dict]:
                 parent = folder or "root"
                 if not parent.replace("-", "").replace("_", "").isalnum():
                     raise oauth.ConnectError("Invalid folder.")
+                if folder or not conn["secrets"].get("picked_only"):
+                    query = f"'{parent}' in parents and trashed = false"
+                else:  # drive.file: Google only returns what the user picked, wherever it sits in their Drive
+                    query = "trashed = false"
                 data = oauth._check(client.get(DRIVE, headers=headers, params={
-                    "q": f"'{parent}' in parents and trashed = false", "pageSize": 500,
+                    "q": query, "pageSize": 500,
                     "orderBy": "folder,createdTime", "fields": "files(id,name,mimeType,size,createdTime)"}))
                 items = [{"id": f["id"], "name": f["name"], "size": int(f.get("size", 0)),
                           "folder": f["mimeType"] == "application/vnd.google-apps.folder",
@@ -73,6 +77,16 @@ def list_folder(conn: dict, folder: str = "") -> list[dict]:
                           "modified": f.get("createdDateTime")} for f in data.get("value", [])]
     items = [i for i in items if i["folder"] or _is_media(i["name"])]
     return sorted(items, key=lambda i: (not i["folder"], i.get("modified") or "", i["name"]))
+
+
+def picker_session(conn: dict) -> dict:
+    """What the owner's browser needs to open Google Picker for their own Drive login."""
+    from hub.integrations import get_config
+
+    config = get_config("google")
+    if not (config.get("picker_key") and config.get("project_number")):
+        raise oauth.ConnectError("The admin has to add the Google Picker key and project number (Admin, Integrations, Google).")
+    return {"token": oauth.access_token(conn), "key": config["picker_key"], "app_id": config["project_number"]}
 
 
 def download(conn: dict, file_id: str, owner_id: str) -> dict:

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartNoAxesCombined, Clapperboard, LogOut, PanelsTopLeft, UserRound } from "lucide-react";
+import { ChartNoAxesCombined, MessageCircle, Clapperboard, LogOut, PanelsTopLeft, UserRound } from "lucide-react";
 
 import React, { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
@@ -86,7 +86,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
             </Link>
             <nav aria-label="Workspace" className="order-last flex w-full gap-1 overflow-x-auto md:order-none md:w-auto">
               {([["/social", "Social Hub", PanelsTopLeft], ["/editor", "Editor", Clapperboard],
-                ["/insights", "Analysis", ChartNoAxesCombined]] as const).map(([href, label, Icon]) =>
+                ["/whatsapp", "WhatsApp", MessageCircle], ["/insights", "Analytics", ChartNoAxesCombined]] as const).map(([href, label, Icon]) =>
                 can(routePermission(href)) && <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}
                   className={cn("flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold hover:bg-zinc-500/10",
                     pathname === href && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400")}>

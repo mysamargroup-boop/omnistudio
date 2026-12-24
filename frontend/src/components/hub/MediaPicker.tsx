@@ -54,7 +54,7 @@ export default function MediaPicker({ clouds, run, busy, onAdded, onLocal }: {
         </Select>
       )}
       {source && (
-        <CloudBrowser connectionId={source} onFile={(fileId) => run(async () => {
+        <CloudBrowser connectionId={source} platform={clouds.find((c) => c.id === source)?.platform} onFile={(fileId) => run(async () => {
           await onAdded(await request<Media>(`/api/social/cloud/${source}/import`, "POST", { file_id: fileId }));
         }, "Imported from cloud.")} />
       )}

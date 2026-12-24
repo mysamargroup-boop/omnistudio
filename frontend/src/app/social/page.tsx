@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelsTopLeft, ChartColumn, Users, ListOrdered, Workflow, CalendarDays, CircleCheck, FilePenLine, Plus, RefreshCw, Search, TriangleAlert } from "lucide-react";
+import { MessageCircle, PanelsTopLeft, ChartColumn, Users, ListOrdered, Workflow, CalendarDays, CircleCheck, FilePenLine, Plus, RefreshCw, Search, TriangleAlert } from "lucide-react";
 
 import SocialIcon from "@/components/social/SocialIcons";
 
@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { request } from "@/lib/session";
 import CloudBrowser from "@/components/hub/CloudBrowser";
+import Comments from "@/components/hub/Comments";
 import Composer, { Draft, draftFromPost, emptyDraft } from "@/components/hub/Composer";
 import { Calendar, Queue } from "@/components/hub/Planner";
 import { Activity, useConnect } from "@/components/hub/Workspace";
@@ -28,7 +29,7 @@ const EMPTY_S3 = { name: "", access_key: "", secret_key: "", bucket: "", region:
 
 export default function SocialHubPage() {
   const { can } = useAuth();
-  const [tab, setTab] = useState<"accounts" | "compose" | "calendar" | "posts" | "queue" | "automation" | "activity">("accounts");
+  const [tab, setTab] = useState<"accounts" | "compose" | "calendar" | "posts" | "queue" | "automation" | "comments" | "activity">("accounts");
   const [report, setReport] = useState<Record<string, number> | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
@@ -209,7 +210,7 @@ export default function SocialHubPage() {
       <div className="grid items-start gap-4 lg:grid-cols-[188px_minmax(0,1fr)]">
         <nav aria-label="Social Hub" className="flex flex-wrap gap-1 rounded-2xl border border-zinc-200 bg-[var(--bg-secondary)] p-2 lg:sticky lg:top-24 lg:flex-col dark:border-white/10">
           {([["accounts","Accounts",Users],["compose","Create post",FilePenLine],["activity","Dashboard",ChartColumn],
-          ["calendar","Calendar",CalendarDays],["queue","Queue & bulk",ListOrdered],["posts","Posts",PanelsTopLeft],["automation","Automation",Workflow]] as const).map(([id,label,Icon])=>
+          ["calendar","Calendar",CalendarDays],["queue","Queue & bulk",ListOrdered],["posts","Posts",PanelsTopLeft],["automation","Automation",Workflow],["comments","Comments & DM",MessageCircle]] as const).filter(([id])=>id!=="comments"||can("social.comments")).map(([id,label,Icon])=>
             <button key={id} aria-current={tab===id?"page":undefined} onClick={()=>{setTab(id);setTargets([]);setMessage(null);if(id==="posts")showPosts("")}}
               className={"flex cursor-pointer items-center gap-2 rounded-xl px-3 py-3 text-xs font-semibold transition "+(tab===id?"bg-emerald-700 text-white shadow-sm":"hover:bg-emerald-500/10")}>
               <Icon size={17}/>{label}
@@ -267,6 +268,8 @@ export default function SocialHubPage() {
           run={run} busy={busy} reloadMedia={loadMedia} reloadSnippets={loadSnippets}
           onSaved={async () => { await loadPosts(); setTab("calendar"); }} />
       )}
+
+      {tab === "comments" && <Comments canConnect={can("social.connect")} />}
 
       {tab === "calendar" && <Calendar posts={posts} onOpen={openPost} />}
 
@@ -345,7 +348,7 @@ export default function SocialHubPage() {
           <Card title="Auto-post a cloud folder" hint="Every interval, the oldest file not yet posted goes to the selected accounts.">
             <input aria-label="Automation name" className={inputClass} placeholder="Automation name" value={auto.name} onChange={(e) => setAuto({ ...auto, name: e.target.value })} />
             {cloudPicker}
-            {source && <CloudBrowser connectionId={source}
+            {source && <CloudBrowser connectionId={source} platform={clouds.find((c) => c.id === source)?.platform}
               onFolder={(folder, folderPath) => setAuto((a) => ({ ...a, folder, folderPath }))} />}
             <p className="text-xs">Watching: <b>{auto.folderPath}</b></p>
             <textarea aria-label="Automation caption" className={inputClass} rows={3} value={auto.caption} onChange={(e) => setAuto({ ...auto, caption: e.target.value })} />

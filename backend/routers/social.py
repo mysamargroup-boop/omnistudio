@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from auth import get_current_user_or_token
-from hub import cloud, connections, engine, media, oauth, publishers
+from hub import cloud, comments, connections, engine, media, oauth, publishers, whatsapp
 from hub.db import audit, row, rows, run
 
 router = APIRouter(prefix="/api/social", tags=["Social Hub"])
@@ -171,8 +171,15 @@ def connect_s3(payload: S3Request, user: dict = Depends(current_user)):
 
 @router.delete("/connections/{conn_id}")
 def disconnect(conn_id: str, user: dict = Depends(current_user)):
-    if not connections.delete(conn_id, user["user_id"]):
+    conn = connections.get(conn_id, user["user_id"])
+    if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
+    if conn["platform"] == "whatsapp":
+        whatsapp.remove(conn)
+    else:
+        oauth.revoke_google(conn)
+        connections.delete(conn_id, user["user_id"])
+        comments.forget(conn_id)
     run("UPDATE automations SET enabled = 0, last_result = 'Cloud account disconnected' "
         "WHERE source_id = ? AND owner_id = ?", (conn_id, user["user_id"]))
     audit(user["email"], "connection.removed", conn_id)
@@ -184,6 +191,15 @@ def disconnect(conn_id: str, user: dict = Depends(current_user)):
 def cloud_files(conn_id: str, folder: str = "", user: dict = Depends(current_user)):
     conn = _cloud_conn(conn_id, user)
     return {"items": _friendly(lambda: cloud.list_folder(conn, folder))}
+
+
+@router.get("/cloud/{conn_id}/picker")
+def cloud_picker(conn_id: str, user: dict = Depends(current_user)):
+    """A short-lived token for the owner's own Drive, so their browser can open Google Picker."""
+    conn = _cloud_conn(conn_id, user)
+    if conn["platform"] != "gdrive":
+        raise HTTPException(status_code=400, detail="Only Google Drive uses the picker.")
+    return _friendly(lambda: cloud.picker_session(conn))
 
 
 @router.post("/cloud/{conn_id}/import")

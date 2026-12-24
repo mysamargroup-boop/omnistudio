@@ -7,7 +7,7 @@ import { CheckCircle2, Circle, Copy } from "lucide-react";
 import { request } from "@/lib/session";
 import { Button, Card, Notice, useAction } from "@/components/hub/ui";
 
-interface App { provider: string; label: string; configured: boolean; redirect_uri: string | null; console: string }
+interface App { provider: string; label: string; configured: boolean; redirect_uri: string | null; webhook_url: string | null; verify_token: string | null; console: string }
 interface Setup { urls: Record<string, string>; apps: App[] }
 
 export default function SetupGuide({ onOpen }: { onOpen: (tab: "integrations" | "keys" | "higgsfield") => void }) {
@@ -38,6 +38,13 @@ export default function SetupGuide({ onOpen }: { onOpen: (tab: "integrations" | 
               <Button onClick={() => onOpen("integrations")}>{app.configured ? "Change" : "Set up"}</Button>
             </div>
             {app.redirect_uri && row("Redirect URI", app.redirect_uri)}
+            {app.webhook_url && row("Webhook URL", app.webhook_url)}
+            {app.verify_token && row("Verify token", app.verify_token)}
+            {app.provider === "google" && <ol className="list-decimal space-y-0.5 pl-5 text-[11px] text-zinc-500">
+              <li>Scopes on the Data access screen: openid, email, profile, youtube.upload, youtube.readonly and drive.file. Nothing else.</li>
+              <li>For choosing Drive files: enable the Google Picker API and Google Drive API, then create an API key restricted to this site and the Picker API.</li>
+              <li>Paste that key as picker key, and the project number (Cloud console home page) as project number.</li>
+            </ol>}
           </div>
         ))}
         <div className="flex flex-wrap gap-2">

@@ -1,6 +1,7 @@
 /** UI routing only. The backend enforces the same rules on every request. */
 const ROUTES: [string, string][] = [
   ["/social", "social.publish"],
+  ["/whatsapp", "whatsapp.agent"],
   ["/account", "any"],
   ["/hq", "admin"],
   ["/editor", "tools.editor"],
@@ -29,5 +30,5 @@ export function routePermission(path: string): string {
 
 export function landingPage(can: (permission: string) => boolean) {
   if (can("studio.*")) return "/";
-  return ["/social", "/editor", "/insights", "/account"].find((path) => can(routePermission(path))) ?? "/account";
+  return ["/social", "/whatsapp", "/editor", "/insights", "/account"].find((path) => can(routePermission(path))) ?? "/account";
 }

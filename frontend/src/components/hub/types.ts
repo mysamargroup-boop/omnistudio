@@ -1,7 +1,7 @@
 import { getApiBase } from "@/lib/api";
 import { getToken } from "@/lib/session";
 
-export interface Connection { id: string; platform: string; kind: "social" | "cloud"; name: string; status: string }
+export interface Connection { id: string; platform: string; kind: "social" | "cloud" | "messaging"; name: string; status: string }
 export interface Media { id: string; name: string; mime: string; size: number }
 export interface Post {
   id: string; title: string; text: string; status: string; scheduled_at: string; published_at?: string; error: string | null;

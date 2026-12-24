@@ -8,11 +8,12 @@ from services.encryption_service import decrypt_secret, encrypt_secret
 
 SOCIAL_PLATFORMS = {"youtube", "facebook", "instagram", "linkedin"}
 CLOUD_PLATFORMS = {"gdrive", "onedrive", "s3"}
+MESSAGING_PLATFORMS = {"whatsapp"}  # never offered as a place to publish posts
 
 
 def save(owner_id: str, platform: str, external_id: str, name: str, secrets: dict, expires_at: float | None = None) -> str:
     blob = encrypt_secret(json.dumps(secrets))
-    kind = "cloud" if platform in CLOUD_PLATFORMS else "social"
+    kind = "cloud" if platform in CLOUD_PLATFORMS else "messaging" if platform in MESSAGING_PLATFORMS else "social"
     existing = row("SELECT id FROM connections WHERE owner_id = ? AND platform = ? AND external_id = ?",
                    (owner_id, platform, external_id))
     if existing:
@@ -31,7 +32,7 @@ def listing(owner_id: str) -> list[dict]:
                  "WHERE owner_id = ? ORDER BY created_at", (owner_id,))
     for item in found:
         # Google and Microsoft refresh themselves; Meta and LinkedIn need a reconnect.
-        if item["expires_at"] and item["expires_at"] < time.time() and item["platform"] in ("facebook", "instagram", "linkedin"):
+        if item["expires_at"] and item["expires_at"] < time.time() and item["platform"] in ("facebook", "instagram", "linkedin", "whatsapp"):
             item["status"] = "expired"
     return found
 

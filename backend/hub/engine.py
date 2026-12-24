@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from hub import cloud, connections, media, publishers
+from hub import cloud, connections, media, oauth, publishers, webhooks
 from hub.db import row, rows, run
 from hub.permissions import allows, effective_permissions
 from hub.users import get_user
@@ -118,6 +118,12 @@ def publish_post(post_id: str) -> None:
         "updated_at = CURRENT_TIMESTAMP WHERE id = ?",
         (status, json.dumps(results), json.dumps(ids), "\n".join(errors + warnings) or None, status,
          datetime.now().isoformat(), post_id))
+    if "_report_to" in (post["options"] or ""):  # made on WhatsApp: tell the manager how it went
+        try:
+            from hub import wa_agent  # wa_agent imports this module
+            wa_agent.report_published(post, status, errors)
+        except Exception as exc:
+            logger.warning("Publish report for post=%s failed: %s", post_id, exc)
 
 
 def due_post_ids() -> list[str]:
@@ -178,7 +184,8 @@ def _may_publish(owner_id: str) -> bool:
 def tick() -> int:
     """One scheduler pass (blocking; call from a thread)."""
     fail_stuck_posts()
-    done = 0
+    done = webhooks.tick()
+    oauth.keep_instagram_alive()
     for post_id in due_post_ids():
         owner_id = row("SELECT owner_id FROM publish_posts WHERE id = ?", (post_id,))["owner_id"]
         if owner_id and not _may_publish(owner_id):

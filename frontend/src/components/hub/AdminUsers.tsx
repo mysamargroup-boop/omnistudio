@@ -180,7 +180,7 @@ export default function AdminUsers() {
                 <div className="my-3 flex flex-wrap items-center gap-2">
                   <span className="text-xs font-semibold">Apply access preset</span>
                   {([
-                    ["Social manager", ["social.publish", "social.connect", "cloud.connect", "social.analytics"]],
+                    ["Social manager", ["social.publish", "social.connect", "cloud.connect", "social.analytics", "social.comments", "whatsapp.agent"]],
                     ["Video editor", ["tools.editor"]],
                     ["Analyst", ["social.analytics"]],
                     ["Role defaults", roles[u.role] ?? []],

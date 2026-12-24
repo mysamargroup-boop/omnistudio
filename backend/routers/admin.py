@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from auth import require_admin_token
 from config import settings
-from hub import ai, higgsfield, integrations
+from hub import ai, connections, higgsfield, integrations, oauth, whatsapp
 from hub.db import audit, rows, run
 from hub.integrations import public_url
 from hub.mailer import send_mail
@@ -122,8 +122,13 @@ def delete_user(user_id: str, admin: dict = Depends(require_admin_token)):
     _target(user_id, admin)
     for media_file in rows("SELECT path FROM media_files WHERE owner_id = ?", (user_id,)):
         Path(media_file["path"]).unlink(missing_ok=True)
+    for item in rows("SELECT id FROM connections WHERE owner_id = ? AND platform = 'whatsapp'", (user_id,)):
+        whatsapp.remove(connections.get(item["id"], user_id))
+    for item in rows("SELECT id FROM connections WHERE owner_id = ? AND platform IN ('youtube', 'gdrive')", (user_id,)):
+        oauth.revoke_google(connections.get(item["id"], user_id))
     run("DELETE FROM automation_seen WHERE automation_id IN (SELECT id FROM automations WHERE owner_id = ?)", (user_id,))
-    for table in ("automations", "connections", "media_files", "publish_posts", "snippets", "edit_jobs"):
+    for table in ("automations", "connections", "media_files", "publish_posts", "snippets", "edit_jobs",
+                  "comment_rules", "comment_events"):
         run(f"DELETE FROM {table} WHERE owner_id = ?", (user_id,))
     for table in ("user_ai_keys", "queue_slots", "usage_events"):
         run(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
@@ -224,7 +229,8 @@ def setup_status():
                  "Data deletion": f"{site}/privacy#data-deletion",
                  "Authorized domain": ".".join(host.split(".")[-2:])},
         "apps": [{"provider": a["provider"], "label": a["label"], "configured": a["configured"],
-                  "redirect_uri": a["redirect_uri"], "console": a["console"]} for a in apps],
+                  "redirect_uri": a["redirect_uri"], "webhook_url": a["webhook_url"], "verify_token": a["verify_token"],
+                  "console": a["console"]} for a in apps],
     }
 
 

@@ -1,13 +1,21 @@
 "use client";
 
 import AiKeys from "@/components/hub/AiKeys";
-import React, { useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { request, setToken } from "@/lib/session";
 import { Button, Card, Notice, useAction, PasswordInput } from "@/components/hub/ui";
 
+function onHashChange(changed: () => void) {
+  window.addEventListener("hashchange", changed);
+  return () => window.removeEventListener("hashchange", changed);
+}
+
 export default function AccountPage() {
-  const [section,setSection] = useState(()=>typeof window!=="undefined" && location.hash==="#keys"?"AI keys":"Profile");
+  // read after mount too: on an in-app link the hash is set only after the first render
+  const hash = useSyncExternalStore(onHashChange, () => location.hash, () => "");
+  const [chosen,setSection] = useState("");
+  const section = chosen || (hash==="#keys" ? "AI keys" : "Profile");
   const { user } = useAuth();
   const [form, setForm] = useState({ current_password: "", new_password: "" });
   const { message, busy, run } = useAction();

@@ -29,6 +29,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Loader2,
+  MessageCircle,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useActiveJobs } from "@/lib/generationTracker";
@@ -162,7 +163,8 @@ export default function Sidebar() {
         { href: "/publish", label: "Publish Studio", icon: Share2, badge: "MULTI-CHANNEL" },
         { href: "/social", label: "Social Hub", icon: Radio, badge: "AUTOMATE" },
         { href: "/editor", label: "Video Editor", icon: Video, badge: "EDIT" },
-        { href: "/insights", label: "Instagram Analysis", icon: Radio, badge: "STATS" },
+        { href: "/whatsapp", label: "WhatsApp Agent", icon: MessageCircle, badge: "AI AGENT" },
+        { href: "/insights", label: "Channel Analytics", icon: Activity, badge: "STATS" },
       ],
     },
     {

@@ -4,6 +4,8 @@ import React from "react";
 import Link from "next/link";
 import { Shield, ArrowLeft, Lock, Database, Key, Server, Eye } from "lucide-react";
 
+
+const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "mysamargroup@gmail.com";
 export default function PrivacyPolicyPage() {
   return (
     <div className="min-h-screen bg-[var(--bg-primary)] text-zinc-900 dark:text-zinc-100 p-6 md:p-12 font-jakarta">
@@ -106,6 +108,14 @@ export default function PrivacyPolicyPage() {
               Data received from these services is used only to show your connected accounts and files, publish what you ask us to publish, and show your own analytics. It is not sold, used for advertising, or used to train AI models. OmniStudio&apos;s use of information received from Google APIs adheres to the{" "}
               <a className="underline" href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements. If you use an AI helper with your own key, the text you submit to it is sent to that AI provider.
             </p>
+            <p>
+              OmniStudio uses YouTube API Services. With your permission we read your channel name, videos and their public statistics to show your analytics, and we upload the videos you choose with the title and description you give. With Google Drive we only list and download photos and videos from the folders or files you choose, to post them; we never change or delete your Drive files. This data is stored only as long as you keep the account connected, is never shared with anyone except the platform you publish to, and is deleted when you disconnect. Google&apos;s handling of your data is described in the{" "}
+              <a className="underline" href="https://www.google.com/policies/privacy" target="_blank" rel="noreferrer">Google Privacy Policy</a>.
+              {" "}OmniStudio uses only essential cookies and browser storage to keep you signed in; no third parties serve ads or content in OmniStudio.
+            </p>
+            <p>
+              If a business connects its WhatsApp number or switches on Instagram comment automation, we store the messages and comments it receives, the sender&apos;s name and number or username, and any enquiry details the sender gives, so the business can answer. When the automatic assistant is on, the recent messages of a chat are sent to the AI provider that business chose. Senders can write STOP to end automatic replies, and can ask the business to delete their chat.
+            </p>
           </section>
 
           <section className="space-y-2" id="data-deletion">
@@ -113,7 +123,11 @@ export default function PrivacyPolicyPage() {
               6. How to Delete Your Data
             </h2>
             <p>
-              Open Social Hub, then Accounts, and press Disconnect to delete that account&apos;s access tokens. You can also remove access from your Google, Facebook, LinkedIn or Microsoft security settings. To delete your OmniStudio account and all its files, ask the admin of this site; deletion removes your profile, tokens, posts and uploads.
+              Open Social Hub, then Accounts, and press Disconnect: we cancel the login with the platform and delete that account&apos;s access tokens and stored data straight away. Disconnecting a WhatsApp number on the WhatsApp page also deletes its chats and leads. You can also remove OmniStudio&apos;s access to your Google account at any time on the{" "}
+              <a className="underline" href="https://security.google.com/settings/security/permissions" target="_blank" rel="noreferrer">Google security settings page</a>, and from your Facebook, LinkedIn or Microsoft security settings. To delete your OmniStudio account and all its files, ask the admin of this site; deletion removes your profile, tokens, posts and uploads.
+            </p>
+            <p>
+              Privacy questions or complaints: <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
             </p>
           </section>
         </div>

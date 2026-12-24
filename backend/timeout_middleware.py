@@ -44,6 +44,8 @@ LONG_TIMEOUT_ROUTES = (
     "/api/social",
     "/api/ai",
     "/api/insights",
+    "/api/whatsapp",
+    "/api/comments",
     "/api/admin/backups",
 )
 

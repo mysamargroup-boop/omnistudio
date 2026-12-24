@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from hub import ai, connections, editor, insights, media
@@ -54,9 +55,9 @@ class AnalyseRequest(BaseModel):
 
 @ai_router.get("/keys")
 def ai_keys(user: dict = Depends(current_user)):
-    saved = ai.saved_keys(user["user_id"])
+    saved, default = ai.saved_keys(user["user_id"]), ai.default_provider(user["user_id"])
     return {"providers": [{"id": key, "label": label, "default_model": model, "get_key": link,
-                           "saved": key in saved, "model": saved.get(key, "")}
+                           "saved": key in saved, "model": saved.get(key, ""), "default": key == default}
                           for key, (label, model, link) in ai.PROVIDERS.items()]}
 
 
@@ -84,6 +85,14 @@ def ai_models(provider: str, user: dict = Depends(current_user)):
 @ai_router.put("/model/{provider}")
 def choose_model(provider: str, payload: ModelRequest, user: dict = Depends(current_user)):
     ai.set_model(user["user_id"], provider, payload.model)
+    return {"success": True}
+
+
+@ai_router.put("/default/{provider}")
+def choose_default(provider: str, user: dict = Depends(current_user)):
+    if provider not in ai.saved_keys(user["user_id"]):
+        raise HTTPException(status_code=404, detail="Save a key for this AI first.")
+    ai.set_default(user["user_id"], provider)
     return {"success": True}
 
 
@@ -120,7 +129,7 @@ class ReportRequest(BaseModel):
 
 @insights_router.get("/accounts")
 def insight_accounts(user: dict = Depends(current_user)):
-    accounts = [c for c in connections.listing(user["user_id"]) if c["platform"] == "instagram"]
+    accounts = [c for c in connections.listing(user["user_id"]) if c["platform"] in ("instagram", "youtube")]
     return {"accounts": accounts, "public_lookup": bool(insights.apify_token())}
 
 
@@ -129,9 +138,9 @@ def instagram_analysis(payload: AnalysisRequest, user: dict = Depends(current_us
     try:
         if payload.connection_id:
             conn = connections.get(payload.connection_id, user["user_id"])
-            if not conn or conn["platform"] != "instagram":
-                raise HTTPException(status_code=404, detail="Instagram account not found")
-            data = insights.fetch_connected(conn)
+            if not conn or conn["platform"] not in ("instagram", "youtube"):
+                raise HTTPException(status_code=404, detail="Account not found")
+            data = insights.fetch(conn)
         else:
             username = payload.username.strip().lstrip("@").rstrip("/").split("/")[-1]
             if not insights.USERNAME_RE.match(username):
@@ -149,12 +158,22 @@ def instagram_analysis(payload: AnalysisRequest, user: dict = Depends(current_us
     return insights.analyse(*data, tz=payload.tz)
 
 
+@insights_router.get("/thumb")
+def post_picture(url: str, user: dict = Depends(current_user)):
+    try:
+        data, mime = insights.thumbnail(url)
+    except insights.InsightError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+
 @insights_router.post("/report")
 def instagram_report(payload: ReportRequest, user: dict = Depends(current_user)):
     slim = {k: payload.report.get(k) for k in ("summary", "by_type", "by_day", "by_hour", "caption_length", "hashtags")}
     slim["profile"] = {k: (payload.report.get("profile") or {}).get(k) for k in ("username", "bio", "followers")}
     slim["top_captions"] = [str(p.get("caption", ""))[:200] for p in (payload.report.get("top_posts") or [])[:5]]
-    prompt = (f"You are an Instagram growth consultant. Write in {payload.language}. Using only this data, give: "
+    channel = "YouTube" if payload.report.get("platform") == "youtube" else "Instagram"
+    prompt = (f"You are a {channel} growth consultant. Write in {payload.language}. Using only this data, give: "
               "1) what is working, 2) what is not, 3) content pillars, 4) a 7 day posting plan with days, times, "
               "formats and hook lines, 5) a better bio. Data:\n" + str(slim)[:8000])
     return {"report": _ai(lambda: ai.ask(user, prompt))}

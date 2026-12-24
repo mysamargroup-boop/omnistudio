@@ -9,7 +9,7 @@ from config import settings
 from services.ffmpeg_service import check_ffmpeg
 from auth import get_current_user_or_token
 from routers import image, video, voice, pipeline, assets, settings as settings_router, analytics, brand_kit, publish, characters, apify, prompts, metadata, skills
-from routers import admin, admin_server, auth as auth_router, oauth_public, social, tools
+from routers import admin, admin_server, auth as auth_router, comments, oauth_public, social, tools, webhooks, whatsapp
 import asyncio
 from hub import runtime
 from fastapi.middleware.gzip import GZipMiddleware
@@ -171,9 +171,12 @@ app.include_router(admin_server.router, dependencies=api_security)
 app.include_router(tools.ai_router, dependencies=api_security)
 app.include_router(tools.insights_router, dependencies=api_security)
 app.include_router(tools.editor_router, dependencies=api_security)
+app.include_router(whatsapp.router, dependencies=api_security)
+app.include_router(comments.router, dependencies=api_security)
 # Public: sign-in, registration and provider callbacks.
 app.include_router(auth_router.public_router)
 app.include_router(oauth_public.router)
+app.include_router(webhooks.router)
 
 try:
     from presentation.api.v2.image_routes import router as image_v2_router

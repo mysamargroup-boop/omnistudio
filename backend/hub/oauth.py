@@ -1,4 +1,5 @@
 """OAuth 2.0 popup flows. Users only click "Allow"; tokens never reach the browser."""
+import logging
 import secrets
 import time
 from urllib.parse import urlencode
@@ -6,8 +7,10 @@ from urllib.parse import urlencode
 import httpx
 
 from hub import connections
-from hub.db import row, run
+from hub.db import row, rows, run
 from hub.integrations import get_config, is_configured, redirect_uri
+
+logger = logging.getLogger("omnistudio.oauth")
 
 GRAPH = "https://graph.facebook.com/v23.0"
 _FB_DIALOG = "https://www.facebook.com/v23.0/dialog/oauth"
@@ -18,11 +21,16 @@ _MS = "https://login.microsoftonline.com/common/oauth2/v2.0"
 TARGETS = {
     "login": ("google", _GOOGLE, "openid email profile"),
     "youtube": ("google", _GOOGLE, "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"),
-    "gdrive": ("google", _GOOGLE, "openid email https://www.googleapis.com/auth/drive.readonly"),
+    # drive.file: only the files and folders the user picks in Google Picker (non-sensitive, no Drive verification)
+    "gdrive": ("google", _GOOGLE, "openid email https://www.googleapis.com/auth/drive.file"),
     "facebook": ("meta", _FB_DIALOG, "pages_show_list,pages_read_engagement,pages_manage_posts,business_management"),
     "instagram_page": ("meta", _FB_DIALOG, "pages_show_list,pages_read_engagement,business_management,instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights"),
     "instagram": ("instagram", "https://www.instagram.com/oauth/authorize",
                   "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_insights"),
+    # Separate from "instagram": message access needs its own Meta approval, and must not break plain logins.
+    "instagram_auto": ("instagram", "https://www.instagram.com/oauth/authorize",
+                       "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,"
+                       "instagram_business_manage_insights,instagram_business_manage_messages"),
     "linkedin": ("linkedin", "https://www.linkedin.com/oauth/v2/authorization", "openid profile w_member_social"),
     "onedrive": ("microsoft", f"{_MS}/authorize", "offline_access User.Read Files.Read"),
 }
@@ -44,7 +52,7 @@ def availability() -> dict[str, bool]:
 def start(user_id: str, target: str) -> tuple[str, str]:
     app, authorize_url, scope = TARGETS[target]
     if not is_configured(app):
-        if target == "instagram":
+        if app == "instagram":
             raise ConnectError("Direct Instagram Login needs an Instagram App ID and Secret in Admin → Integrations. Ask your admin to finish setup.")
         raise ConnectError("The admin has not set up this integration yet (Admin → Integrations).")
     state = secrets.token_urlsafe(32)
@@ -53,7 +61,7 @@ def start(user_id: str, target: str) -> tuple[str, str]:
         (state, user_id, target, time.time() + 600))
     params = {"client_id": get_config(app)["client_id"], "redirect_uri": redirect_uri(app),
               "response_type": "code", "scope": scope, "state": state}
-    if target == "instagram":
+    if app == "instagram":
         params.update(enable_fb_login="0", force_authentication="1")
     if target == "login":
         params.update(prompt="select_account")
@@ -120,11 +128,15 @@ def complete(record: dict, code: str) -> int:
     stored = {"access_token": access, "refresh_token": token.get("refresh_token")}
     bearer = {"Authorization": f"Bearer {access}"}
     with httpx.Client(timeout=30) as client:
-        if target == "instagram":
+        if app == "instagram":
             me = _check(client.get("https://graph.instagram.com/v23.0/me",
                                    params={"fields": "user_id,username"}, headers=bearer))
             stored["instagram_login"] = True
-            connections.save(user_id, target, str(me["user_id"]), "@" + me["username"], stored, expires_at)
+            if target == "instagram_auto":
+                _check(client.post("https://graph.instagram.com/v23.0/me/subscribed_apps", headers=bearer, params={
+                    "subscribed_fields": "comments,messages,messaging_postbacks"}))
+                stored["automation"] = True
+            connections.save(user_id, "instagram", str(me["user_id"]), "@" + me["username"], stored, expires_at)
             return 1
         if target == "youtube":
             items = _check(client.get("https://www.googleapis.com/youtube/v3/channels",
@@ -135,6 +147,7 @@ def complete(record: dict, code: str) -> int:
             return 1
         if target == "gdrive":
             me = _check(client.get("https://openidconnect.googleapis.com/v1/userinfo", headers=bearer))
+            stored["picked_only"] = "drive.file" in str(token.get("scope", "drive.file"))  # older logins see the whole Drive
             connections.save(user_id, "gdrive", me["sub"], me.get("email", "Google Drive"), stored, expires_at)
             return 1
         if target == "onedrive":
@@ -167,6 +180,31 @@ def instagram_graph(conn: dict) -> str:
     return "https://graph.instagram.com/v23.0" if conn["secrets"].get("instagram_login") else GRAPH
 
 
+_next_refresh = 0.0
+
+
+def keep_instagram_alive() -> None:
+    """Direct Instagram logins last 60 days. Renewing them early means automations never stop on their own."""
+    global _next_refresh
+    now = time.time()
+    if now < _next_refresh:
+        return
+    _next_refresh = now + 6 * 3600
+    for item in rows("SELECT id, owner_id FROM connections WHERE platform = 'instagram' AND status = 'connected' "
+                     "AND expires_at BETWEEN ? AND ?", (now, now + 10 * 86400)):
+        conn = connections.get(item["id"], item["owner_id"])
+        if not conn["secrets"].get("instagram_login"):
+            continue
+        try:
+            with httpx.Client(timeout=30) as client:
+                data = _check(client.get("https://graph.instagram.com/refresh_access_token", params={
+                    "grant_type": "ig_refresh_token", "access_token": conn["secrets"]["access_token"]}))
+            connections.update_secrets(conn["id"], {**conn["secrets"], "access_token": data["access_token"]},
+                                       now + data.get("expires_in", 60 * 86400))
+        except (httpx.HTTPError, ConnectError, KeyError) as exc:
+            logger.warning("Instagram renewal failed for %s: %s", conn["id"], exc)
+
+
 def access_token(conn: dict) -> str:
     """Return a live access token, refreshing Google / Microsoft tokens when needed."""
     stored, expires_at = conn["secrets"], conn["expires_at"]
@@ -184,3 +222,20 @@ def access_token(conn: dict) -> str:
     conn["expires_at"] = time.time() + data.get("expires_in", 3600)
     connections.update_secrets(conn["id"], stored, conn["expires_at"])
     return stored["access_token"]
+
+
+def revoke_google(conn: dict | None) -> None:
+    """Tell Google to cancel a YouTube or Drive login when it is disconnected (YouTube API policy III.D.2.3).
+
+    Best effort: the stored tokens are deleted anyway, and the user can also remove access in their Google settings.
+    """
+    if not conn or conn["platform"] not in ("youtube", "gdrive"):
+        return
+    token = conn["secrets"].get("refresh_token") or conn["secrets"].get("access_token")
+    if not token:
+        return
+    try:
+        with httpx.Client(timeout=15) as client:
+            client.post("https://oauth2.googleapis.com/revoke", data={"token": token})
+    except httpx.HTTPError as exc:
+        logger.warning("Google revoke failed for %s: %s", conn["id"], exc)

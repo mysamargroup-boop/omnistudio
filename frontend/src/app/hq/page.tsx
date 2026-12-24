@@ -13,8 +13,8 @@ import SetupGuide from "@/components/hub/SetupGuide";
 import { AdminSignIn, Backups, LiveModels, ServerKeys, ServerUsage } from "@/components/hub/AdminSections";
 import Link from "next/link";
 
-interface Field { name: string; secret: boolean; set: boolean; value: string }
-interface Integration { provider: string; label: string; console: string; configured: boolean; redirect_uri: string | null; fields: Field[] }
+interface Field { name: string; secret: boolean; set: boolean; value: string; optional?: boolean }
+interface Integration { provider: string; label: string; console: string; configured: boolean; redirect_uri: string | null; webhook_url: string | null; verify_token: string | null; fields: Field[] }
 // What the admin has to do once on each provider's site, in order.
 const STEPS: Record<string, string[]> = {
   google: ["Create a project, then enable YouTube Data API v3 and Google Drive API.",
@@ -25,6 +25,15 @@ const STEPS: Record<string, string[]> = {
     "Paste the redirect URI below under Valid OAuth Redirect URIs.",
     "Set the privacy policy URL to your /privacy page.",
     "Until App Review passes, only people added as testers in the app can connect."],
+  whatsapp: ["Use a Meta app of type Business that belongs to a verified business, and add the WhatsApp and Facebook Login for Business products. Client id and secret are the App ID and App secret (App settings, Basic).",
+    "Facebook Login for Business, Settings: turn on Login with the JavaScript SDK, and add this site's address to Allowed Domains and Valid OAuth Redirect URIs.",
+    "Facebook Login for Business, Configurations: create one with the WhatsApp Embedded Signup variation and the permissions whatsapp_business_management and whatsapp_business_messaging. Paste its ID as config id.",
+    "WhatsApp, Configuration: paste the webhook URL and verify token below, then subscribe to messages, account_update and smb_message_echoes.",
+    "Request Advanced Access for both permissions in App Review and switch the app to Live. Until then only people with a role in the app can connect."],
+  instagram: ["In the Meta app, add Instagram and choose API setup with Instagram login. Copy the Instagram app ID and secret from there.",
+    "Business login settings: paste the redirect URI below.",
+    "For comment automation: in Webhooks, paste the webhook URL and verify token below and subscribe to comments, messages and messaging_postbacks.",
+    "App Review: request instagram_business_basic, content_publish, manage_comments, manage_insights and, for private messages, manage_messages. Until then only Instagram testers added to the app can connect."],
   linkedin: ["Create an app linked to your LinkedIn company page.",
     "Request the products Share on LinkedIn and Sign In with LinkedIn using OpenID Connect.",
     "Auth tab: paste the redirect URI below."],
@@ -103,6 +112,7 @@ function Panel() {
             : item.provider === "meta" ? "Facebook Pages and linked Instagram professional accounts share this app. Use Test keys to verify the app credentials. Each member approves their own connection."
             : item.provider === "apify" ? "Lets users analyse any public Instagram profile. Each lookup uses your Apify credit."
             : item.provider === "hostinger" ? "Shows your VPS plan, CPU, memory, disk and traffic under Server & storage."
+            : item.provider === "whatsapp" ? "Set up once. Your clients then connect their own number in one window."
             : item.provider === "google" ? "One app for YouTube, Drive and \"Sign in with Google\". Users only click Allow."
             : "Create one developer app and paste its ID and secret. Users then only click Connect."}>
           <p className="text-xs">
@@ -110,13 +120,17 @@ function Panel() {
           </p>
           {item.redirect_uri && <p className="text-xs break-all">Redirect URI to register: <code className="select-all">{item.redirect_uri}</code>{" "}
             <Button className="!py-1" onClick={() => run(() => navigator.clipboard.writeText(item.redirect_uri!), "Redirect URI copied.")}>Copy</Button></p>}
+          {([["Webhook URL", item.webhook_url], ["Verify token", item.verify_token]] as const).map(([name, value]) => value && (
+            <p key={name} className="text-xs break-all">{name}: <code className="select-all">{value}</code>{" "}
+              <Button className="!py-1" onClick={() => run(() => navigator.clipboard.writeText(value), `${name} copied.`)}>Copy</Button></p>
+          ))}
           <details className="text-xs text-zinc-500">
             <summary className="cursor-pointer font-bold">How to get these</summary>
             <ol className="list-decimal pl-5 pt-2 space-y-1">{(STEPS[item.provider] ?? []).map((s) => <li key={s}>{s}</li>)}</ol>
           </details>
           <div className="grid sm:grid-cols-2 gap-2">
             {item.fields.map((f) => {
-              const label = `${f.name.replace("_", " ")}${f.set && f.secret ? " (saved)" : ""}`;
+              const label = `${f.name.replace("_", " ")}${f.set && f.secret ? " (saved)" : ""}${f.optional ? " (optional: choosing Drive files)" : ""}`;
               const props = {
                 "aria-label": label, placeholder: label, autoComplete: "off", value: values[item.provider]?.[f.name] ?? f.value,
                 onChange: (e: React.ChangeEvent<HTMLInputElement>) =>

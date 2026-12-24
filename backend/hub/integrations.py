@@ -1,4 +1,6 @@
 """Developer-app credentials (entered once by the admin) and SMTP settings, encrypted at rest."""
+import hashlib
+import hmac
 import json
 
 import httpx
@@ -9,12 +11,14 @@ from services.encryption_service import decrypt_secret, encrypt_secret
 
 # provider -> (label, fields, secret fields, developer console URL)
 PROVIDERS = {
-    "google": ("Google (YouTube + Drive)", ["client_id", "client_secret"], ["client_secret"],
+    "google": ("Google (YouTube + Drive)", ["client_id", "client_secret", "picker_key", "project_number"], ["client_secret"],
                "https://console.cloud.google.com/apis/credentials"),
     "instagram": ("Instagram Login (Instagram App ID & Secret)", ["client_id", "client_secret"], ["client_secret"],
                   "https://developers.facebook.com/apps/"),
     "meta": ("Facebook Pages", ["client_id", "client_secret"], ["client_secret"],
              "https://developers.facebook.com/apps/"),
+    "whatsapp": ("WhatsApp Business (one-click number connect)", ["client_id", "client_secret", "config_id"],
+                 ["client_secret"], "https://developers.facebook.com/apps/"),
     "linkedin": ("LinkedIn", ["client_id", "client_secret"], ["client_secret"],
                  "https://www.linkedin.com/developers/apps"),
     "microsoft": ("Microsoft (OneDrive)", ["client_id", "client_secret"], ["client_secret"],
@@ -28,12 +32,25 @@ PROVIDERS = {
 }
 
 
+# Fields that may stay empty: Google Picker (choosing Drive files) needs a browser API key and the project number.
+OPTIONAL = {"google": {"picker_key", "project_number"}}
+
+
 def public_url() -> str:
     return (settings.PUBLIC_URL or "https://vid.flairloop.com").rstrip("/")
 
 
 def redirect_uri(provider: str) -> str:
     return f"{public_url()}/api/oauth/callback/{provider}"
+
+
+def webhook_url() -> str:
+    return f"{public_url()}/api/webhooks/meta"
+
+
+def webhook_verify_token() -> str:
+    """Typed into Meta's webhook form. Derived, so it needs no storage and is the same on every worker."""
+    return hmac.new(settings.JWT_SECRET.encode(), b"meta-webhook", hashlib.sha256).hexdigest()[:32]
 
 
 def get_config(provider: str) -> dict:
@@ -43,7 +60,7 @@ def get_config(provider: str) -> dict:
 
 def is_configured(provider: str) -> bool:
     config = get_config(provider)
-    needed = ["host", "from_email"] if provider == "smtp" else PROVIDERS[provider][1]
+    needed = ["host", "from_email"] if provider == "smtp" else [f for f in PROVIDERS[provider][1] if f not in OPTIONAL.get(provider, ())]
     return all(config.get(f) for f in needed)
 
 
@@ -80,7 +97,7 @@ def verify(provider: str) -> tuple[bool, str]:
         with httpx.Client(timeout=20) as client:
             if provider == "instagram":
                 return True, "Fields saved. Verify with Connect Instagram in Social Hub."
-            if provider == "meta":
+            if provider in ("meta", "whatsapp"):
                 reply = client.get("https://graph.facebook.com/oauth/access_token", params={
                     "client_id": config["client_id"], "client_secret": config["client_secret"],
                     "grant_type": "client_credentials"})
@@ -119,7 +136,9 @@ def describe() -> list[dict]:
         result.append({
             "provider": key, "label": label, "console": console, "configured": is_configured(key),
             "redirect_uri": redirect_uri(key) if key in ("google", "instagram", "meta", "linkedin", "microsoft") else None,
-            "fields": [{"name": f, "secret": f in secret, "set": bool(config.get(f)),
+            "webhook_url": webhook_url() if key in ("whatsapp", "instagram") else None,
+            "verify_token": webhook_verify_token() if key in ("whatsapp", "instagram") else None,
+            "fields": [{"name": f, "secret": f in secret, "set": bool(config.get(f)), "optional": f in OPTIONAL.get(key, ()),
                         "value": "" if f in secret else config.get(f, "")} for f in fields],
         })
     return result

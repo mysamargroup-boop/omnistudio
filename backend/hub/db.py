@@ -104,17 +104,133 @@ CREATE TABLE IF NOT EXISTS usage_events (
     kind TEXT NOT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+-- one WhatsApp number answers for one account only
+CREATE UNIQUE INDEX IF NOT EXISTS one_whatsapp_owner ON connections (external_id) WHERE platform = 'whatsapp';
+CREATE TABLE IF NOT EXISTS wa_agents (
+    conn_id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    business TEXT NOT NULL DEFAULT '',
+    knowledge TEXT NOT NULL DEFAULT '',
+    tone TEXT NOT NULL DEFAULT 'friendly',
+    language TEXT NOT NULL DEFAULT 'same language as the customer',
+    provider TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    secret TEXT NOT NULL DEFAULT '',
+    account_ids TEXT NOT NULL DEFAULT '[]',
+    daily_limit INTEGER NOT NULL DEFAULT 300,
+    resume_hours INTEGER NOT NULL DEFAULT 12,
+    link_code TEXT NOT NULL DEFAULT '',
+    link_expires REAL NOT NULL DEFAULT 0,
+    last_error TEXT NOT NULL DEFAULT '',
+    instructions TEXT NOT NULL DEFAULT '',
+    skills TEXT,
+    manager_skills TEXT
+);
+CREATE TABLE IF NOT EXISTS wa_managers (
+    conn_id TEXT NOT NULL,
+    contact TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    linked_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (conn_id, contact)
+);
+CREATE TABLE IF NOT EXISTS wa_chats (
+    id TEXT PRIMARY KEY,
+    conn_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    contact TEXT NOT NULL,
+    wa_user_id TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    mode TEXT NOT NULL DEFAULT 'ai',
+    human_at REAL NOT NULL DEFAULT 0,
+    needs_human TEXT NOT NULL DEFAULT '',
+    stopped INTEGER NOT NULL DEFAULT 0,
+    unread INTEGER NOT NULL DEFAULT 0,
+    lead_name TEXT NOT NULL DEFAULT '',
+    lead_need TEXT NOT NULL DEFAULT '',
+    lead_contact TEXT NOT NULL DEFAULT '',
+    lead_at REAL NOT NULL DEFAULT 0,
+    last_in_at REAL NOT NULL DEFAULT 0,
+    last_at REAL NOT NULL DEFAULT 0,
+    busy_until REAL NOT NULL DEFAULT 0,
+    answered_id INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (conn_id, contact)
+);
+CREATE TABLE IF NOT EXISTS wa_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id TEXT NOT NULL,
+    wamid TEXT UNIQUE,
+    direction TEXT NOT NULL,
+    author TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'text',
+    body TEXT NOT NULL DEFAULT '',
+    media_id TEXT,
+    button TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS wa_messages_chat ON wa_messages (chat_id, id);
+CREATE TABLE IF NOT EXISTS wa_pending (
+    chat_id TEXT PRIMARY KEY,
+    nonce TEXT NOT NULL,
+    action TEXT NOT NULL,
+    expires_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS webhook_events (
+    id TEXT PRIMARY KEY,
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'new',
+    tries INTEGER NOT NULL DEFAULT 0,
+    claimed_at REAL NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS comment_rules (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    conn_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    media_id TEXT NOT NULL DEFAULT '',
+    keywords TEXT NOT NULL DEFAULT '[]',
+    public_replies TEXT NOT NULL DEFAULT '[]',
+    ai_reply INTEGER NOT NULL DEFAULT 0,
+    dm_text TEXT NOT NULL DEFAULT '',
+    link TEXT NOT NULL DEFAULT '',
+    follow_gate INTEGER NOT NULL DEFAULT 0,
+    gate_text TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS comment_events (
+    id TEXT PRIMARY KEY,
+    rule_id TEXT NOT NULL,
+    conn_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    comment_id TEXT NOT NULL,
+    user_id TEXT NOT NULL DEFAULT '',
+    username TEXT NOT NULL DEFAULT '',
+    igsid TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'new',
+    checks INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL,
+    UNIQUE (conn_id, comment_id)
+);
 """
 
 # Columns added to the pre-existing publish_posts table.
 POST_COLUMNS = {"owner_id": "TEXT", "target_ids": "TEXT", "error": "TEXT", "options": "TEXT"}
 USER_COLUMNS = {"google_sub": "TEXT", "activation_hash": "TEXT"}
+AI_KEY_COLUMNS = {"is_default": "INTEGER NOT NULL DEFAULT 0"}
+# skills stays NULL until the owner saves, so a number starts with the default skills.
+AGENT_COLUMNS = {"instructions": "TEXT NOT NULL DEFAULT ''", "skills": "TEXT", "manager_skills": "TEXT"}
 
 
 def init_hub_db() -> None:
     with db_session() as conn:
         conn.executescript(SCHEMA)
-        for table, columns in (("publish_posts", POST_COLUMNS), ("users", USER_COLUMNS)):
+        for table, columns in (("publish_posts", POST_COLUMNS), ("users", USER_COLUMNS), ("user_ai_keys", AI_KEY_COLUMNS),
+                               ("wa_agents", AGENT_COLUMNS)):
             existing = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
             for column, kind in columns.items():
                 if column not in existing:
