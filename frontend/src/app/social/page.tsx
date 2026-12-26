@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle, PanelsTopLeft, ChartColumn, Users, ListOrdered, Workflow, CalendarDays, CircleCheck, FilePenLine, Plus, RefreshCw, Search, TriangleAlert } from "lucide-react";
+import { Clapperboard, MessageCircle, PanelsTopLeft, ChartColumn, Users, ListOrdered, Workflow, CalendarDays, CircleCheck, FilePenLine, Plus, RefreshCw, Search, TriangleAlert } from "lucide-react";
 
 import SocialIcon from "@/components/social/SocialIcons";
 
@@ -9,6 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 import { request } from "@/lib/session";
 import CloudBrowser from "@/components/hub/CloudBrowser";
 import Comments from "@/components/hub/Comments";
+import DriveVideos from "@/components/hub/DriveVideos";
 import Composer, { Draft, draftFromPost, emptyDraft } from "@/components/hub/Composer";
 import { Calendar, Queue } from "@/components/hub/Planner";
 import { Activity, useConnect } from "@/components/hub/Workspace";
@@ -29,7 +30,7 @@ const EMPTY_S3 = { name: "", access_key: "", secret_key: "", bucket: "", region:
 
 export default function SocialHubPage() {
   const { can } = useAuth();
-  const [tab, setTab] = useState<"accounts" | "compose" | "calendar" | "posts" | "queue" | "automation" | "comments" | "activity">("accounts");
+  const [tab, setTab] = useState<"accounts" | "compose" | "calendar" | "posts" | "queue" | "automation" | "comments" | "videos" | "activity">("accounts");
   const [report, setReport] = useState<Record<string, number> | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
@@ -210,7 +211,7 @@ export default function SocialHubPage() {
       <div className="grid items-start gap-4 lg:grid-cols-[188px_minmax(0,1fr)]">
         <nav aria-label="Social Hub" className="flex flex-wrap gap-1 rounded-2xl border border-zinc-200 bg-[var(--bg-secondary)] p-2 lg:sticky lg:top-24 lg:flex-col dark:border-white/10">
           {([["accounts","Accounts",Users],["compose","Create post",FilePenLine],["activity","Dashboard",ChartColumn],
-          ["calendar","Calendar",CalendarDays],["queue","Queue & bulk",ListOrdered],["posts","Posts",PanelsTopLeft],["automation","Automation",Workflow],["comments","Comments & DM",MessageCircle]] as const).filter(([id])=>id!=="comments"||can("social.comments")).map(([id,label,Icon])=>
+          ["calendar","Calendar",CalendarDays],["queue","Queue & bulk",ListOrdered],["posts","Posts",PanelsTopLeft],["videos","Drive videos",Clapperboard],["automation","Automation",Workflow],["comments","Comments & DM",MessageCircle]] as const).filter(([id])=>id!=="comments"||can("social.comments")).map(([id,label,Icon])=>
             <button key={id} aria-current={tab===id?"page":undefined} onClick={()=>{setTab(id);setTargets([]);setMessage(null);if(id==="posts")showPosts("")}}
               className={"flex cursor-pointer items-center gap-2 rounded-xl px-3 py-3 text-xs font-semibold transition "+(tab===id?"bg-emerald-700 text-white shadow-sm":"hover:bg-emerald-500/10")}>
               <Icon size={17}/>{label}
@@ -270,6 +271,7 @@ export default function SocialHubPage() {
       )}
 
       {tab === "comments" && <Comments canConnect={can("social.connect")} />}
+      {tab === "videos" && <DriveVideos connections={connections} />}
 
       {tab === "calendar" && <Calendar posts={posts} onOpen={openPost} />}
 

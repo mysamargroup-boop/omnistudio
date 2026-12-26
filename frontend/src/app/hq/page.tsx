@@ -130,7 +130,7 @@ function Panel() {
           </details>
           <div className="grid sm:grid-cols-2 gap-2">
             {item.fields.map((f) => {
-              const label = `${f.name.replace("_", " ")}${f.set && f.secret ? " (saved)" : ""}${f.optional ? " (optional: choosing Drive files)" : ""}`;
+              const label = `${f.name.replace("_", " ")}${f.set && f.secret ? " (saved)" : ""}${f.optional ? " (optional)" : ""}`;
               const props = {
                 "aria-label": label, placeholder: label, autoComplete: "off", value: values[item.provider]?.[f.name] ?? f.value,
                 onChange: (e: React.ChangeEvent<HTMLInputElement>) =>

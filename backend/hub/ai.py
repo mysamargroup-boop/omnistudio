@@ -166,11 +166,11 @@ def generate(provider: str, key: str, model: str, prompt: str, image: bytes | No
         raise AIError("The AI returned an empty answer. Try again.")
 
 
-def transcribe(provider: str, key: str, model: str, audio: bytes, mime: str) -> str:
-    """Voice note to text. Claude and OpenRouter keys cannot do this."""
+def transcribe(provider: str, key: str, model: str, audio: bytes, mime: str, timeout: float = 60) -> str:
+    """Voice note (or a video's sound) to text. Claude and OpenRouter keys cannot do this."""
     mime = mime.split(";")[0].strip()
     try:
-        with httpx.Client(timeout=60) as client:
+        with httpx.Client(timeout=timeout) as client:
             if provider == "gemini":
                 reply = client.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -183,7 +183,7 @@ def transcribe(provider: str, key: str, model: str, audio: bytes, mime: str) -> 
                 reply = client.post(_CHAT_URLS[provider].replace("/chat/completions", "/audio/transcriptions"),
                                     headers={"Authorization": f"Bearer {key}"},
                                     data={"model": "whisper-large-v3-turbo" if provider == "groq" else "whisper-1"},
-                                    files={"file": ("voice.ogg", audio, mime)})
+                                    files={"file": ("voice.mp3" if mime == "audio/mpeg" else "voice.ogg", audio, mime)})
                 reply.raise_for_status()
                 return reply.json()["text"].strip()
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:

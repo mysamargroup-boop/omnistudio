@@ -200,6 +200,55 @@ CREATE TABLE IF NOT EXISTS comment_rules (
     enabled INTEGER NOT NULL DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS wa_links (
+    user_id TEXT PRIMARY KEY,
+    contact TEXT NOT NULL UNIQUE,
+    linked_at REAL NOT NULL,
+    ideas_days INTEGER NOT NULL DEFAULT 7,
+    last_ideas_at REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS wa_user_codes (
+    code TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    expires_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS drive_watches (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    folder_id TEXT NOT NULL,
+    folder_name TEXT NOT NULL DEFAULT '',
+    targets TEXT NOT NULL DEFAULT '[]',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    next_scan_at REAL NOT NULL DEFAULT 0,
+    last_result TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS video_jobs (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    watch_id TEXT NOT NULL,
+    folder_id TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '',
+    video_file_id TEXT NOT NULL DEFAULT '',
+    video_name TEXT NOT NULL DEFAULT '',
+    video_size INTEGER NOT NULL DEFAULT 0,
+    stable_since REAL NOT NULL DEFAULT 0,
+    script_file_id TEXT NOT NULL DEFAULT '',
+    thumb_file_id TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'arriving',
+    media_id TEXT NOT NULL DEFAULT '',
+    thumb_media_id TEXT NOT NULL DEFAULT '',
+    script TEXT NOT NULL DEFAULT '',
+    script_source TEXT NOT NULL DEFAULT '',
+    suggestion TEXT NOT NULL DEFAULT '{}',
+    post_id TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    notified_at REAL NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL,
+    UNIQUE (watch_id, folder_id)
+);
 CREATE TABLE IF NOT EXISTS comment_events (
     id TEXT PRIMARY KEY,
     rule_id TEXT NOT NULL,
@@ -223,7 +272,9 @@ POST_COLUMNS = {"owner_id": "TEXT", "target_ids": "TEXT", "error": "TEXT", "opti
 USER_COLUMNS = {"google_sub": "TEXT", "activation_hash": "TEXT"}
 AI_KEY_COLUMNS = {"is_default": "INTEGER NOT NULL DEFAULT 0"}
 # skills stays NULL until the owner saves, so a number starts with the default skills.
-AGENT_COLUMNS = {"instructions": "TEXT NOT NULL DEFAULT ''", "skills": "TEXT", "manager_skills": "TEXT"}
+AGENT_COLUMNS = {"instructions": "TEXT NOT NULL DEFAULT ''", "skills": "TEXT", "manager_skills": "TEXT",
+                 # 1 = the shared OmniStudio number every user chats with about their own videos
+                 "platform": "INTEGER NOT NULL DEFAULT 0"}
 
 
 def init_hub_db() -> None:

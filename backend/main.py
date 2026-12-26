@@ -9,7 +9,7 @@ from config import settings
 from services.ffmpeg_service import check_ffmpeg
 from auth import get_current_user_or_token
 from routers import image, video, voice, pipeline, assets, settings as settings_router, analytics, brand_kit, publish, characters, apify, prompts, metadata, skills
-from routers import admin, admin_server, auth as auth_router, comments, oauth_public, social, tools, webhooks, whatsapp
+from routers import admin, admin_server, auth as auth_router, comments, oauth_public, social, tools, videos, webhooks, whatsapp
 import asyncio
 from hub import runtime
 from fastapi.middleware.gzip import GZipMiddleware
@@ -164,6 +164,7 @@ app.include_router(apify.router, dependencies=api_security)
 app.include_router(prompts.router, dependencies=api_security)
 app.include_router(metadata.router, dependencies=api_security)
 app.include_router(skills.router, dependencies=api_security)
+app.include_router(videos.router, dependencies=api_security)  # before social: /api/social/videos
 app.include_router(social.router, dependencies=api_security)
 app.include_router(auth_router.account_router, dependencies=api_security)
 app.include_router(admin.router, dependencies=api_security)

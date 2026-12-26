@@ -41,8 +41,8 @@ def _is_media(name: str) -> bool:
     return name.lower().endswith(tuple(media.EXTENSIONS))
 
 
-def list_folder(conn: dict, folder: str = "") -> list[dict]:
-    """Folders first, then supported media files. `id` is what download/browse accept."""
+def list_folder(conn: dict, folder: str = "", include_text: bool = False) -> list[dict]:
+    """Folders first, then supported media files (and .txt scripts when asked). `id` is what download/browse accept."""
     platform = conn["platform"]
     items: list[dict] = []
     if platform == "s3":
@@ -75,8 +75,28 @@ def list_folder(conn: dict, folder: str = "") -> list[dict]:
                 data = oauth._check(client.get(url, headers=headers, params={"$top": 500}))
                 items = [{"id": f["id"], "name": f["name"], "size": f.get("size", 0), "folder": "folder" in f,
                           "modified": f.get("createdDateTime")} for f in data.get("value", [])]
-    items = [i for i in items if i["folder"] or _is_media(i["name"])]
+    items = [i for i in items if i["folder"] or _is_media(i["name"]) or (include_text and i["name"].lower().endswith(".txt"))]
     return sorted(items, key=lambda i: (not i["folder"], i.get("modified") or "", i["name"]))
+
+
+def read_text(conn: dict, file_id: str, limit: int = 60_000) -> str:
+    """A small text file (a video script) read straight into memory, never stored."""
+    platform = conn["platform"]
+    if platform == "s3":
+        body = s3_client(conn["secrets"]).get_object(Bucket=conn["secrets"]["bucket"], Key=file_id)["Body"].read(limit)
+    else:
+        headers = {"Authorization": f"Bearer {oauth.access_token(conn)}"}
+        url = (f"{DRIVE}/{quote(file_id, safe='')}?alt=media" if platform == "gdrive"
+               else f"{ONEDRIVE}/items/{quote(file_id, safe='!')}/content")
+        with httpx.Client(timeout=30, follow_redirects=True) as client, client.stream("GET", url, headers=headers) as response:
+            if response.status_code >= 400:
+                raise oauth.ConnectError(f"Could not read the script ({response.status_code}).")
+            body = b""
+            for chunk in response.iter_bytes(16384):
+                body += chunk
+                if len(body) >= limit:
+                    break
+    return body[:limit].decode("utf-8", errors="replace").replace("\ufeff", "").strip()
 
 
 def picker_session(conn: dict) -> dict:

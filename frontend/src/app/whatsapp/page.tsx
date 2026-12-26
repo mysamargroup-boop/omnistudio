@@ -11,7 +11,7 @@ import Spinner from "@/components/ui/Spinner";
 import { Button, Card, Notice, PasswordInput, Tabs, inputClass, useAction } from "@/components/hub/ui";
 import { Connection } from "@/components/hub/types";
 
-interface WaNumber extends Connection { needs_person: number; unread: number; agent_on: boolean }
+interface WaNumber extends Connection { needs_person: number; unread: number; agent_on: boolean; shared: boolean }
 interface Connected { id: string; name: string; needs_pin: boolean; problem: string }
 
 export default function WhatsAppPage() {
@@ -157,6 +157,15 @@ export default function WhatsAppPage() {
             <Button type="submit" variant="primary" disabled={busy || pin.length !== 6}>Activate</Button>
             <p className="w-full text-zinc-500">Forgot it? Turn two-step verification off in WhatsApp Manager, then connect again.</p>
           </form>}
+          {isAdmin && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-600/30 bg-emerald-500/5 p-3 text-xs">
+            <span className="min-w-0 flex-1">
+              <b className="block">{number.shared ? "This is the OmniStudio number for all users" : "Use as the OmniStudio number for all users"}</b>
+              Every user links their own WhatsApp to it (Social Hub, Drive videos) and gets their video updates here, each in a separate chat. The customer assistant is switched off on it.
+            </span>
+            <Button variant={number.shared ? "danger" : "primary"} disabled={busy} onClick={() => run(async () => {
+              await request(`/api/whatsapp/numbers/${number.id}/platform`, "PUT", { on: !number.shared }); await load();
+            }, number.shared ? "No longer the OmniStudio number." : "This is now the OmniStudio number.")}>{number.shared ? "Stop using it for all users" : "Use for all users"}</Button>
+          </div>}
           <ul className="list-disc space-y-1 pl-5 text-xs">
             <li>Meta bills WhatsApp messages to the number&apos;s owner. Add a payment method in <a className="underline" href="https://business.whatsapp.com/wa/manage/home/" target="_blank" rel="noreferrer">WhatsApp Manager</a>.</li>
             <li>Customers can send STOP to switch automatic replies off, and START to switch them on.</li>

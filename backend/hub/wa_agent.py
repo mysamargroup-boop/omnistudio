@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from hub import ai, cloud, comments, connections, engine, insights, media, oauth, wa_skills
+from hub import ai, cloud, comments, connections, drive_jobs, engine, insights, media, oauth, wa_skills
 from hub import whatsapp as wa
 from hub.db import audit, row, rows, run
 from hub.permissions import allows
@@ -39,6 +39,8 @@ def _agent(conn_id: str) -> dict:
 
 def brain(agent: dict, owner: dict) -> tuple[str, str, str]:
     """(provider, key, model): the number's own key, else the chosen saved key, else the owner's default."""
+    if owner.get("linked"):  # a user on the shared number always pays with their own AI key
+        return ai.resolve(owner)
     if agent["secret"] and agent["provider"]:
         return agent["provider"], decrypt_secret(agent["secret"]), agent["model"] or ai.PROVIDERS[agent["provider"]][1]
     provider, key, model = ai.resolve(owner, agent["provider"])
@@ -100,7 +102,14 @@ def _answer_next(conn: dict, chat_id: str) -> bool:
     if not chat or not agent or not owner:
         return True
     message = row("SELECT * FROM wa_messages WHERE id = ?", (last,))
-    manager = wa.is_manager(chat)
+    user_id = wa.linked_user(chat)
+    if user_id:  # the shared number: this person runs their own OmniStudio account
+        owner = wa.user_identity(user_id)
+        if not owner:
+            wa.send_text(conn, chat, "Your OmniStudio account is not active, or posting is not allowed for it.", "system")
+            return True
+        owner["linked"] = True
+    manager = bool(user_id) or wa.is_manager(chat)
     try:
         if manager:
             run("UPDATE wa_chats SET unread = 0 WHERE id = ?", (chat_id,))
@@ -138,6 +147,12 @@ def _hand_over(conn: dict, chat: dict, reason: str) -> None:
 
 
 def _customer(conn: dict, agent: dict, owner: dict, chat: dict, message: dict) -> None:
+    if agent.get("platform"):  # the shared number serves linked OmniStudio users only
+        if not row("SELECT 1 AS x FROM wa_messages WHERE chat_id = ? AND author = 'system' AND created_at > ?",
+                   (chat["id"], time.time() - 86400)):
+            wa.send_text(conn, chat, "Hello! This is the OmniStudio assistant. To use it, open OmniStudio, Social Hub, "
+                         "Drive videos, press \"Link WhatsApp\" and send the code shown there.", "system")
+        return
     if chat["mode"] == "human" and agent["resume_hours"] and time.time() - chat["human_at"] > agent["resume_hours"] * 3600:
         run("UPDATE wa_chats SET mode = 'ai', needs_human = '' WHERE id = ?", (chat["id"],))
         chat["mode"], chat["needs_human"] = "ai", ""
@@ -214,8 +229,9 @@ def customer_answer(agent: dict, owner: dict, history: list[dict]) -> dict:
 class Context:
     def __init__(self, conn: dict, agent: dict, owner: dict, chat: dict):
         self.conn, self.agent, self.owner, self.chat = conn, agent, owner, chat
+        self.linked = bool(owner.get("linked"))
         allowed = json.loads(agent["account_ids"])
-        mine = [c for c in connections.listing(owner["user_id"]) if c["id"] in allowed]
+        mine = [c for c in connections.listing(owner["user_id"]) if self.linked or c["id"] in allowed]
         self.accounts = [c for c in mine if c["kind"] == "social"]
         self.clouds = [c for c in mine if c["kind"] == "cloud"]  # Drive, OneDrive, S3 the owner ticked for this number
         slot = row("SELECT tz FROM queue_slots WHERE user_id = ? LIMIT 1", (owner["user_id"],))
@@ -236,6 +252,12 @@ class Context:
         if not found:
             raise ToolError("Unknown source_id. Use an id from DRIVES.")
         return connections.get(found["id"], self.owner["user_id"])
+
+    def job(self, job_id) -> dict:
+        found = row("SELECT * FROM video_jobs WHERE id = ? AND owner_id = ?", (str(job_id), self.owner["user_id"]))
+        if not found:
+            raise ToolError("Unknown job_id. Call list_videos first.")
+        return found
 
     def customer_chat(self, chat_id) -> dict:
         found = row("SELECT * FROM wa_chats WHERE id = ? AND conn_id = ?", (str(chat_id), self.conn["id"]))
@@ -350,14 +372,41 @@ def _look_at(ctx: Context, args: dict):
     return text.strip()[:1200] + note
 
 
+def _list_videos(ctx: Context, args: dict):
+    found = rows("SELECT * FROM video_jobs WHERE owner_id = ? ORDER BY created_at DESC LIMIT 15", (ctx.owner["user_id"],))
+    return [{"job_id": j["id"], "name": j["name"], "status": j["status"], "title": json.loads(j["suggestion"] or "{}").get("title", ""),
+             "note": j["note"]} for j in found if not args.get("status") or j["status"] == args["status"]]
+
+
+def _video_details(ctx: Context, args: dict):
+    job = ctx.job(args.get("job_id"))
+    watch = row("SELECT targets FROM drive_watches WHERE id = ?", (job["watch_id"],))
+    return {"job_id": job["id"], "name": job["name"], "status": job["status"], "video": job["video_name"],
+            "has_own_thumbnail": bool(job["thumb_media_id"]), "script_from": job["script_source"],
+            "script": job["script"][:2500], "suggestion": json.loads(job["suggestion"] or "{}"),
+            "default_account_ids": json.loads(watch["targets"]) if watch else [], "note": job["note"]}
+
+
 def _list_skills(ctx: Context, args: dict):
     return [{"skill_id": s["id"], "name": s["name"], "on": s["on"], "for": who}
             for who, manager in (("customers", False), ("managers", True)) for s in skills_of(ctx.agent, manager)]
 
 
-READ_TOOLS = {"drive_files": _drive_files, "get_drive_file": _get_drive_file, "look_at": _look_at,
+READ_TOOLS = {"list_videos": _list_videos, "video_details": _video_details, "drive_files": _drive_files, "get_drive_file": _get_drive_file, "look_at": _look_at,
               "list_skills": _list_skills, "list_posts": _list_posts, "analytics": _analytics, "list_chats": _list_chats, "read_chat": _read_chat,
               "list_comment_rules": _list_rules}
+
+
+def _when(ctx: Context, value) -> tuple[datetime, str, str]:
+    """(moment, how it is shown, ISO text) for a future time in the user's zone."""
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except ValueError:
+        raise ToolError('when must be "now" or like 2026-01-31T18:00')
+    moment = moment.astimezone(ctx.zone) if moment.tzinfo else moment.replace(tzinfo=ctx.zone)
+    if moment <= datetime.now(ctx.zone):
+        raise ToolError("That time has already passed.")
+    return moment, moment.strftime("%a %d %b %Y, %I:%M %p"), moment.isoformat()
 
 
 # Each planner checks the request and returns (clean action, preview shown to the manager). It changes nothing.
@@ -386,14 +435,7 @@ def _plan_post(ctx: Context, args: dict) -> tuple[dict, str]:
             raise ToolError("YouTube needs a video. Ask the manager to send one here.")
     when, shown = None, "Now"
     if str(args.get("when") or "now").lower() != "now":
-        try:
-            moment = datetime.fromisoformat(str(args["when"]))
-        except ValueError:
-            raise ToolError('when must be "now" or like 2026-01-31T18:00')
-        moment = moment.astimezone(ctx.zone) if moment.tzinfo else moment.replace(tzinfo=ctx.zone)
-        if moment <= datetime.now(ctx.zone):
-            raise ToolError("That time has already passed.")
-        when, shown = moment.isoformat(), moment.strftime("%a %d %b %Y, %I:%M %p")
+        _, shown, when = _when(ctx, args["when"])
     has_youtube = any(a["platform"] == "youtube" for a in accounts)
     if description and not has_youtube:
         caption, description = caption or description, ""  # only YouTube has a separate description
@@ -444,6 +486,42 @@ def _plan_fact(ctx: Context, args: dict) -> tuple[dict, str]:
     return {"do": "add_knowledge", "text": text}, f"Teach the customer assistant:\n{text}"
 
 
+def _plan_video(ctx: Context, args: dict) -> tuple[dict, str]:
+    ctx.need("social.publish")
+    job = ctx.job(args.get("job_id"))
+    if job["status"] not in ("suggested", "waiting", "failed", "scheduled") or not job["media_id"]:
+        raise ToolError(f"This video is {job['status']} and cannot be posted now.")
+    if not media.get(job["media_id"], ctx.owner["user_id"]):
+        raise ToolError("The video file was removed. It has to be put in the Drive folder again.")
+    idea = json.loads(job["suggestion"] or "{}")
+    watch = row("SELECT targets FROM drive_watches WHERE id = ?", (job["watch_id"],))
+    wanted = args.get("account_ids") or (json.loads(watch["targets"]) if watch else [])
+    if not isinstance(wanted, list) or not wanted:
+        raise ToolError("No accounts chosen. Ask which accounts, or set default accounts on the Drive videos page.")
+    accounts = [ctx.account(i) for i in dict.fromkeys(wanted)]
+    title = str(args.get("title") or idea.get("title") or job["name"]).strip()[:100]
+    caption = str(args.get("caption") or "").strip()[:5000] or (
+        idea.get("caption", "") + ("\n\n" + " ".join(f"#{h}" for h in idea.get("hashtags", [])) if idea.get("hashtags") else ""))
+    description = str(args.get("description") or idea.get("description") or caption).strip()[:5000]
+    when, shown = None, "Now"
+    if str(args.get("when") or "now").lower() != "now":
+        _, shown, when = _when(ctx, args["when"])
+    youtube = any(a["platform"] == "youtube" for a in accounts)
+    action = {"do": "post_video", "job_id": job["id"], "accounts": [a["id"] for a in accounts], "title": title,
+              "caption": caption, "description": description if youtube else "", "when": when}
+    return action, (f"Post the video \"{job['name']}\"\nAccounts: {', '.join(a['name'] + ' (' + a['platform'] + ')' for a in accounts)}\n"
+                    f"When: {shown}\nTitle: {title}\nCaption:\n{caption}"
+                    + (f"\n\nYouTube description:\n{description[:700]}" if youtube else "")
+                    + ("\n\nIts own thumbnail is used on YouTube." if youtube and job["thumb_media_id"] else ""))
+
+
+def _plan_skip(ctx: Context, args: dict) -> tuple[dict, str]:
+    job = ctx.job(args.get("job_id"))
+    if job["status"] in ("published", "skipped"):
+        raise ToolError(f"This video is already {job['status']}.")
+    return {"do": "skip_video", "job_id": job["id"]}, f"Skip the video \"{job['name']}\" (it will not be posted)"
+
+
 def _plan_skill(ctx: Context, args: dict) -> tuple[dict, str]:
     manager = args.get("for") == "managers"
     found = next((s for s in skills_of(ctx.agent, manager) if s["id"] == args.get("skill_id")), None)
@@ -454,7 +532,7 @@ def _plan_skill(ctx: Context, args: dict) -> tuple[dict, str]:
             f"Turn the skill \"{found['name']}\" {'ON' if on else 'OFF'}")
 
 
-WRITE_TOOLS = {"set_skill": _plan_skill, "create_post": _plan_post, "cancel_post": _plan_cancel, "reply_customer": _plan_reply, "set_agent": _plan_agent,
+WRITE_TOOLS = {"post_video": _plan_video, "skip_video": _plan_skip, "set_skill": _plan_skill, "create_post": _plan_post, "cancel_post": _plan_cancel, "reply_customer": _plan_reply, "set_agent": _plan_agent,
                "give_chat_to_ai": _plan_chat_mode, "set_comment_rule": _plan_rule, "add_knowledge": _plan_fact}
 
 
@@ -496,6 +574,30 @@ def _carry_out(ctx: Context, action: dict) -> str:
         ctx.need("social.comments")
         comments.set_enabled(ctx.rule(action["rule_id"])["id"], action["enabled"])
         return f"The rule is {'on' if action['enabled'] else 'off'}."
+    if do in ("post_video", "skip_video"):
+        job = ctx.job(action["job_id"])
+        if do == "skip_video":
+            run("UPDATE video_jobs SET status = 'skipped', updated_at = ? WHERE id = ?", (time.time(), job["id"]))
+            return "Okay, that video will not be posted."
+        ctx.need("social.publish")
+        for account_id in action["accounts"]:
+            ctx.account(account_id)
+        if not media.get(job["media_id"], owner_id):
+            return "The video file was removed. Put it in the Drive folder again."
+        idea = json.loads(job["suggestion"] or "{}")
+        options = {"_report_to": {"conn_id": ctx.conn["id"], "chat_id": ctx.chat["id"]}, "_job": job["id"]}
+        if action["description"]:
+            options["youtube"] = {"caption": action["description"], "tags": ", ".join(idea.get("tags", [])),
+                                  "thumbnail_media": job["thumb_media_id"]}
+        post_id = engine.create_post(owner_id, action["title"], action["caption"], job["media_id"], action["accounts"],
+                                     action["when"], options)
+        run("UPDATE video_jobs SET status = ?, post_id = ?, updated_at = ? WHERE id = ?",
+            ("scheduled" if action["when"] else "waiting", post_id, time.time(), job["id"]))
+        if action["when"]:
+            return "Scheduled. I will message you here when it is live."
+        wa.send_text(ctx.conn, ctx.chat, "Publishing now. I will message you when it is done.", "system")
+        engine.publish_post(post_id)
+        return ""
     if do == "set_skill":
         agent = _agent(ctx.conn["id"])  # read again: the owner may have edited skills on the website meanwhile
         column = "manager_skills" if action.get("manager") else "skills"
@@ -522,13 +624,21 @@ def _manager_system(ctx: Context) -> str:
     drives = json.dumps([{"source_id": c["id"], "name": c["name"], "type": c["platform"]} for c in ctx.clouds],
                         ensure_ascii=False) if ctx.clouds else "none (tick a Drive on the WhatsApp page of OmniStudio)"
     skills = wa_skills.prompt("", skills_of(ctx.agent, manager=True), name_field=False)
+    videos = json.dumps([{"job_id": j["id"], "name": j["name"], "status": j["status"]} for j in rows(
+        "SELECT id, name, status FROM video_jobs WHERE owner_id = ? AND status IN ('suggested', 'waiting', 'scheduled', 'failed') "
+        "ORDER BY created_at DESC LIMIT 10", (ctx.owner["user_id"],))], ensure_ascii=False) if ctx.linked else "[]"
     return (
         "You are the OmniStudio assistant. An authorised manager chats with you on WhatsApp to run social media accounts "
-        "and this WhatsApp business number. Reply in the manager's language, short, without markdown.\n"
+        "and this WhatsApp business number. Reply in the language the person writes in; when it is unclear, use English. "
+        "Keep it short, without markdown.\n"
         f"Time now: {datetime.now(ctx.zone).strftime('%A %Y-%m-%dT%H:%M')} ({ctx.zone}).\nACCOUNTS: {accounts}\n"
         f"Automatic customer replies are {'on' if ctx.agent['enabled'] else 'off'}.\n\n"
         f"DRIVES (cloud folders with photos and videos): {drives}\n"
-        "Look things up with: drive_files {source_id, folder_id?} (newest first), get_drive_file {source_id, file_id} "
+        + (f"VIDEOS from the watched Drive folder that need a decision: {videos}\n"
+           "For these use list_videos, video_details {job_id}, post_video {job_id, account_ids?, when, title?, caption?, "
+           "description?} (accounts default to the folder's accounts) and skip_video {job_id}. To improve captions, "
+           "read video_details and write new ones yourself, show them, then use post_video with them.\n" if ctx.linked else "")
+        + "Look things up with: drive_files {source_id, folder_id?} (newest first), get_drive_file {source_id, file_id} "
         "(copies it here and gives a media_id; nothing is posted), look_at {media_id} (what is in a photo or video), "
         "list_posts {status?}, analytics {account_id} (instagram and youtube), list_chats {}, "
         "read_chat {chat_id}, list_comment_rules {}, list_skills {}.\n"
@@ -554,6 +664,9 @@ def _manager(conn: dict, agent: dict, owner: dict, chat: dict, message: dict) ->
     ctx = Context(conn, agent, owner, chat)
     if _settle_pending(ctx, message):
         return
+    if ctx.linked:  # they wrote back: the chat is open, so prepared videos and waiting ideas can now be shown
+        chat["last_in_at"] = max(chat["last_in_at"], message["created_at"])
+        drive_jobs.deliver(owner["user_id"])
     if _ai_count("c.id", chat["id"]) >= 200:
         raise ai.AIError("the daily limit of AI answers for this chat is reached.")
     wa.show_typing(conn, message["wamid"])
@@ -624,7 +737,15 @@ def _settle_pending(ctx: Context, message: dict) -> bool:
 
 def report_published(post: dict, status: str, errors: list[str]) -> None:
     """Called by the engine after every publish of a post made on WhatsApp, also hours later for scheduled ones."""
-    target = json.loads(post.get("options") or "{}").get("_report_to") or {}
+    options = json.loads(post.get("options") or "{}")
+    if options.get("_job"):  # a video from the Drive folder: record the outcome, free the server copy once it is live
+        job = row("SELECT * FROM video_jobs WHERE id = ?", (options["_job"],))
+        if job:
+            run("UPDATE video_jobs SET status = ?, note = ?, updated_at = ? WHERE id = ?",
+                ("published" if status == "published" else "failed", "\n".join(errors)[:500], time.time(), job["id"]))
+            if status == "published":
+                media.delete(job["media_id"], job["owner_id"])
+    target = options.get("_report_to") or {}
     conn = row("SELECT * FROM connections WHERE id = ?", (target.get("conn_id", ""),))
     chat = row("SELECT * FROM wa_chats WHERE id = ? AND conn_id = ?", (target.get("chat_id", ""), target.get("conn_id", "")))
     if not conn or not chat or not wa.is_manager(chat):

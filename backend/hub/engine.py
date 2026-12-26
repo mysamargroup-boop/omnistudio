@@ -185,6 +185,11 @@ def tick() -> int:
     """One scheduler pass (blocking; call from a thread)."""
     fail_stuck_posts()
     done = webhooks.tick()
+    try:
+        from hub import drive_jobs  # imports the WhatsApp side, which imports this module
+        done += drive_jobs.tick()
+    except Exception as exc:
+        logger.warning("Drive videos pass failed: %s", exc)
     oauth.keep_instagram_alive()
     for post_id in due_post_ids():
         owner_id = row("SELECT owner_id FROM publish_posts WHERE id = ?", (post_id,))["owner_id"]

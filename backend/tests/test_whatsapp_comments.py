@@ -38,7 +38,7 @@ def world(client, monkeypatch):  # noqa: F811
             return {"data": w.numbers}
         if path.endswith("/messages") and "status" not in kw["json"]:
             w.sent.append(kw["json"])
-            return {"messages": [{"id": f"out{len(w.sent)}"}]}
+            return {"messages": [{"id": f"out{len(w.sent)}-{time.time_ns()}"}]}  # Meta never reuses an id
         return {"success": True}
 
     monkeypatch.setattr(wa, "call", meta)
@@ -718,3 +718,141 @@ def test_drive_uses_picked_files_only_and_picker_needs_admin_keys(world, monkeyp
         "token": "t", "key": "browser-key", "app_id": "12345"}
     _, other_headers = make_member(world.client, world.admin, "someone@example.test")
     assert world.client.get(f"/api/social/cloud/{picked}/picker", headers=other_headers).status_code == 404
+
+
+# ---------------------------------------------------------------- shared number: Drive videos finished on WhatsApp
+@pytest.fixture
+def studio(world, monkeypatch):
+    """world.conn is the shared OmniStudio number; the member links their WhatsApp and watches a Drive folder."""
+    from hub import drive_jobs
+    run("UPDATE wa_agents SET platform = 1")
+    w = world
+    w.me = "919777777777"
+    code = w.client.post("/api/social/videos/whatsapp-link", headers=w.headers).json()
+    assert code["code"].startswith("OMNI ")
+    says(w, code["code"], w.me)
+    assert row("SELECT contact FROM wa_links")["contact"] == w.me and "Linked" in body(w.sent[-1])
+    w.drive = connections.save(w.owner, "gdrive", "gd1", "My Drive", {"access_token": "t"})
+    w.yt = connections.save(w.owner, "youtube", "UC5", "My Channel", {"access_token": "t"})
+    w.files = {"root": [{"id": "sf1", "name": "Diwali Sale", "folder": True}],
+               "sf1": [{"id": "v1", "name": "final.mp4", "folder": False, "size": 100, "modified": "2026-12-20"},
+                       {"id": "s1", "name": "script.txt", "folder": False, "size": 5, "modified": "2026-12-20"}]}
+    monkeypatch.setattr(drive_jobs.cloud, "list_folder", lambda conn, folder="", include_text=False: list(w.files.get(folder, [])))
+    monkeypatch.setattr(media.shutil, "disk_usage", lambda p: types.SimpleNamespace(free=10**12))
+    monkeypatch.setattr(drive_jobs.cloud, "download", lambda conn, file_id, owner_id: media.store(owner_id, "final.mp4", [b"mp4"]))
+    monkeypatch.setattr(drive_jobs.cloud, "read_text", lambda conn, file_id, limit=60000: "Big Diwali sale, 50 percent off all sarees")
+    w.calls_ai = []
+
+    def think(provider, key, model, prompt, image=None, system=""):
+        w.calls_ai.append((system, prompt))
+        if system.startswith("You write social media copy"):
+            return json.dumps({"title": "Diwali Sale 50% Off", "caption": "Sarees at half price", "hashtags": ["diwali", "sale"],
+                               "description": "All sarees 50 percent off.", "tags": ["diwali sale"], "summary": "A saree sale"})
+        if system.startswith("You are a content strategist"):
+            return "1. Saree styling tips"
+        return w.answers.pop(0) if isinstance(w.answers[0], str) else json.dumps(w.answers.pop(0))
+
+    monkeypatch.setattr(ai, "generate", think)
+    watch = w.client.put("/api/social/videos/watch", headers=w.headers,
+                         json={"source_id": w.drive, "folder_id": "root", "folder_name": "Videos", "targets": [w.yt, w.page]})
+    assert watch.status_code == 200, watch.text
+    w.sent.clear()
+    w.drive_jobs = drive_jobs
+    return w
+
+
+def _settle(w):
+    """Pretend the upload finished long ago, then run the scheduler pass."""
+    run("UPDATE video_jobs SET stable_since = stable_since - 1000, created_at = created_at - 1000")
+    run("UPDATE drive_watches SET next_scan_at = 0")
+    w.drive_jobs.tick()
+
+
+def test_drive_video_becomes_a_whatsapp_suggestion_then_a_scheduled_post(studio, monkeypatch):
+    w = studio
+    w.drive_jobs.tick()
+    job = row("SELECT * FROM video_jobs")
+    assert job["status"] == "arriving" and job["script_file_id"] == "s1" and not w.sent  # just arrived: wait
+    w.files["sf1"][0]["size"] = 900  # still uploading
+    _settle(w)
+    assert row("SELECT status FROM video_jobs")["status"] == "arriving"
+    _settle(w)
+    job = row("SELECT * FROM video_jobs")
+    assert job["status"] == "waiting" and job["script_source"] == "script.txt"
+    copy_prompt = next(p for s, p in w.calls_ai if s.startswith("You write social media copy"))
+    assert "50 percent off" in copy_prompt and "youtube" in copy_prompt
+    message = body(w.sent[-1])
+    assert "New video ready: Diwali Sale" in message and "Diwali Sale 50% Off" in message and "#diwali" in message
+    # the user answers in Hinglish; the assistant plans a schedule and asks for YES
+    when = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%dT19:00")
+    w.answers = [{"tool": "post_video", "args": {"job_id": job["id"], "when": when}}]
+    says(w, "kal shaam 7 baje daal do", w.me)
+    system = w.calls_ai[-1][0]
+    assert "Reply in the language the person writes in" in system and job["id"] in system
+    preview = body(w.sent[-1])
+    assert "My Channel (youtube)" in preview and "Page (facebook)" in preview and "Title: Diwali Sale 50% Off" in preview
+    says(w, "yes", w.me)
+    job = row("SELECT * FROM video_jobs")
+    post = row("SELECT * FROM publish_posts WHERE id = ?", (job["post_id"],))
+    assert job["status"] == "scheduled" and json.loads(post["target_ids"]) == [w.yt, w.page]
+    assert json.loads(post["options"])["youtube"]["caption"] == "All sarees 50 percent off."
+    # later the scheduler publishes it: the user hears back, the server copy is freed
+    monkeypatch.setattr(engine.publishers, "publish", lambda *a: "1")
+    run("UPDATE publish_posts SET scheduled_at = ?", ((datetime.now() - timedelta(minutes=1)).astimezone().isoformat(),))
+    for post_id in engine.due_post_ids():
+        engine.publish_post(post_id)
+    assert row("SELECT status FROM video_jobs")["status"] == "published"
+    assert body(w.sent[-1]).startswith("Live now on") and not media.get(job["media_id"], w.owner)
+
+
+def test_closed_window_sends_one_template_and_details_follow_the_reply(studio):
+    w = studio
+    run("UPDATE wa_chats SET last_in_at = 0")
+    _settle(w)
+    _settle(w)
+    assert row("SELECT status FROM video_jobs")["status"] == "suggested" and not w.sent
+    assert "no message template" in row("SELECT note FROM video_jobs")["note"]
+    integrations.save_config("whatsapp", {"video_template": "video_ready", "template_language": "en"})
+    run("UPDATE video_jobs SET note = ''")
+    w.drive_jobs.deliver(w.owner)
+    w.drive_jobs.deliver(w.owner)  # never twice
+    templates = [m for m in w.sent if m["type"] == "template"]
+    assert len(templates) == 1 and templates[0]["template"]["name"] == "video_ready"
+    assert templates[0]["template"]["components"][0]["parameters"][0]["text"] == "Diwali Sale"
+    w.answers = [{"reply": "Sure, here it is."}]
+    says(w, "hi", w.me)
+    assert any("New video ready" in body(m) for m in w.sent if m["type"] != "template")
+    assert row("SELECT status FROM video_jobs")["status"] == "waiting"
+
+
+def test_shared_number_keeps_strangers_out_and_users_apart(studio):
+    w = studio
+    says(w, "hello who is this", "919000000999")
+    assert "Link WhatsApp" in body(w.sent[-1]) and not w.calls_ai
+    says(w, "again", "919000000999")
+    assert len(w.sent) == 1  # told once a day, not on every message
+    # a second user's job is invisible to the first
+    run("INSERT INTO video_jobs (id, owner_id, watch_id, folder_id, name, status, created_at, updated_at) "
+        "VALUES ('vj_other', 'someone-else', 'dw_x', 'f', 'Secret', 'waiting', 0, 0)")
+    w.answers = [{"tool": "video_details", "args": {"job_id": "vj_other"}}, {"reply": "not found"}]
+    says(w, "show vj_other", w.me)
+    assert "Unknown job_id" in w.calls_ai[-1][1] and "Secret" not in w.calls_ai[-1][1]
+    assert w.client.put(f"/api/whatsapp/numbers/{w.conn}/platform", headers=w.headers, json={"on": False}).status_code == 403
+
+
+def test_no_script_uses_the_sound_and_ideas_follow_later(studio, monkeypatch):
+    w = studio
+    w.files["sf1"] = w.files["sf1"][:1]
+    heard = []
+    monkeypatch.setattr(w.drive_jobs, "_sound_as_text", lambda owner, path: heard.append(path) or "Today we try three sarees")
+    _settle(w)
+    _settle(w)
+    job = row("SELECT * FROM video_jobs")
+    assert heard and job["script_source"] == "the video's sound" and job["status"] == "waiting"
+    link = row("SELECT * FROM wa_links")
+    assert not w.drive_jobs.ideas_due(link, time.time())  # too soon after the script was read
+    run("UPDATE video_jobs SET updated_at = updated_at - 4 * 3600")
+    assert w.drive_jobs.ideas_due(row("SELECT * FROM wa_links"), time.time())
+    assert w.drive_jobs.send_ideas(w.owner) and "Saree styling tips" in body(w.sent[-1])
+    assert not w.drive_jobs.ideas_due(row("SELECT * FROM wa_links"), time.time())
+    assert "three sarees" in next(p for s, p in w.calls_ai if s.startswith("You are a content strategist"))

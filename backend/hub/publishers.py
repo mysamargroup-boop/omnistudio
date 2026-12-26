@@ -61,7 +61,18 @@ def youtube(conn, client, title, text, file, is_video, options) -> str:
     _check(session)
     done = client.put(session.headers["Location"], content=_file_chunks(file),
                       headers={"Authorization": f"Bearer {token}", "Content-Length": size, "Content-Type": "video/*"})
-    return _check(done)["id"]
+    video_id = _check(done)["id"]
+    if extra.get("thumbnail_media"):  # the creator's own thumbnail; YouTube allows it only on verified channels
+        from hub import media
+        record = media.get(extra["thumbnail_media"], conn["owner_id"])
+        if record:
+            reply = client.post("https://www.googleapis.com/upload/youtube/v3/thumbnails/set", params={"videoId": video_id},
+                                headers={"Authorization": f"Bearer {token}", "Content-Type": record["mime"]},
+                                content=Path(record["path"]).read_bytes())
+            if reply.status_code >= 400:
+                options.setdefault("_warnings", []).append(
+                    "YouTube: the video is up, but its thumbnail was not set (the channel may need phone verification).")
+    return video_id
 
 
 def facebook(conn, client, title, text, file, is_video, options) -> str:

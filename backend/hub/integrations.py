@@ -17,7 +17,8 @@ PROVIDERS = {
                   "https://developers.facebook.com/apps/"),
     "meta": ("Facebook Pages", ["client_id", "client_secret"], ["client_secret"],
              "https://developers.facebook.com/apps/"),
-    "whatsapp": ("WhatsApp Business (one-click number connect)", ["client_id", "client_secret", "config_id"],
+    "whatsapp": ("WhatsApp Business (one-click number connect)",
+                 ["client_id", "client_secret", "config_id", "video_template", "ideas_template", "template_language"],
                  ["client_secret"], "https://developers.facebook.com/apps/"),
     "linkedin": ("LinkedIn", ["client_id", "client_secret"], ["client_secret"],
                  "https://www.linkedin.com/developers/apps"),
@@ -33,7 +34,9 @@ PROVIDERS = {
 
 
 # Fields that may stay empty: Google Picker (choosing Drive files) needs a browser API key and the project number.
-OPTIONAL = {"google": {"picker_key", "project_number"}}
+OPTIONAL = {"google": {"picker_key", "project_number"},
+            # approved WhatsApp templates for messages sent when the user has not written for 24 hours
+            "whatsapp": {"video_template", "ideas_template", "template_language"}}
 
 
 def public_url() -> str:

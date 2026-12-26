@@ -64,8 +64,9 @@ def numbers(user: dict = Depends(current_user)):
         (user["user_id"],))}
     for item in found:
         counts = waiting.get(item["id"], {})
-        agent = row("SELECT enabled FROM wa_agents WHERE conn_id = ?", (item["id"],))
-        item.update(needs_person=counts.get("needs") or 0, unread=counts.get("unread") or 0, agent_on=bool(agent and agent["enabled"]))
+        agent = row("SELECT enabled, platform FROM wa_agents WHERE conn_id = ?", (item["id"],))
+        item.update(needs_person=counts.get("needs") or 0, unread=counts.get("unread") or 0, agent_on=bool(agent and agent["enabled"]),
+                    shared=bool(agent and agent["platform"]))
     return {"numbers": found, "setup": wa.setup()}
 
 
@@ -173,6 +174,23 @@ def put_key(conn_id: str, payload: KeyRequest, user: dict = Depends(current_user
     run("UPDATE wa_agents SET provider = ?, model = ?, secret = ? WHERE conn_id = ?",
         (payload.provider, payload.model, encrypt_secret(payload.key.strip()), conn_id))
     return {"success": True}
+
+
+class PlatformRequest(BaseModel):
+    on: bool
+
+
+@router.put("/numbers/{conn_id}/platform")
+def set_platform(conn_id: str, payload: PlatformRequest, user: dict = Depends(current_user)):
+    """Admin only: make this the one OmniStudio number every user chats with about their own videos."""
+    if "*" not in user["permissions"]:
+        raise HTTPException(status_code=403, detail="Only the admin can choose the OmniStudio number.")
+    _number(conn_id, user)
+    run("UPDATE wa_agents SET platform = 0")
+    if payload.on:
+        run("UPDATE wa_agents SET platform = 1, enabled = 0 WHERE conn_id = ?", (conn_id,))  # no customer assistant on it
+    audit(user["email"], "whatsapp.platform", conn_id if payload.on else "off")
+    return {"agent": wa.view(conn_id, user["user_id"])}
 
 
 @router.delete("/numbers/{conn_id}/key")

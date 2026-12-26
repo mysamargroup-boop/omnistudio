@@ -28,6 +28,7 @@ LINK_CODE_TTL = 15 * 60
 MAX_DOWNLOAD = 100 * 1024 * 1024
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 LINK_RE = re.compile(r"^\s*LINK[\s-]+([A-Z0-9]{8})\s*$", re.I)
+USER_LINK_RE = re.compile(r"^\s*OMNI[\s-]+([A-Z0-9]{8})\s*$", re.I)
 STOP_WORDS = {"stop", "unsubscribe"}
 EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "video/mp4": ".mp4",
               "video/quicktime": ".mov"}
@@ -153,6 +154,92 @@ def owner_identity(owner_id: str) -> dict | None:
     return {"user_id": user["id"], "email": user["email"], "permissions": granted}
 
 
+def user_identity(user_id: str) -> dict | None:
+    """A user chatting with the shared OmniStudio number about their own accounts."""
+    user = get_user(user_id)
+    if not user or user["status"] != "active":
+        return None
+    granted = effective_permissions(user)
+    if not allows(granted, "social.publish"):
+        return None
+    return {"user_id": user["id"], "email": user["email"], "permissions": granted}
+
+
+# ---------------------------------------------------------------- the shared OmniStudio number
+def platform_conn() -> dict | None:
+    """The one number (chosen by the admin) that every user chats with. Each user's chat is their own."""
+    found = row("SELECT c.id, c.owner_id FROM connections c JOIN wa_agents a ON a.conn_id = c.id "
+                "WHERE a.platform = 1 AND c.platform = 'whatsapp' AND c.status = 'connected' LIMIT 1")
+    return connections.get(found["id"], found["owner_id"]) if found else None
+
+
+def is_platform(conn: dict) -> bool:
+    return bool(row("SELECT 1 AS x FROM wa_agents WHERE conn_id = ? AND platform = 1", (conn["id"],)))
+
+
+def linked_user(chat: dict) -> str | None:
+    """The OmniStudio user behind a chat on the shared number, if they linked this WhatsApp."""
+    if not row("SELECT 1 AS x FROM wa_agents WHERE conn_id = ? AND platform = 1", (chat["conn_id"],)):
+        return None
+    found = row("SELECT user_id FROM wa_links WHERE contact IN (?, ?)", (chat["contact"], chat["wa_user_id"] or chat["contact"]))
+    return found["user_id"] if found else None
+
+
+def user_chat(user_id: str) -> tuple[dict, dict] | None:
+    """(number, chat) to reach a user on the shared number."""
+    conn, link = platform_conn(), row("SELECT contact FROM wa_links WHERE user_id = ?", (user_id,))
+    if not conn or not link:
+        return None
+    return conn, _chat_for(conn, link["contact"] if link["contact"].isdigit() else "",
+                           "" if link["contact"].isdigit() else link["contact"], "")
+
+
+def new_user_code(user_id: str) -> dict:
+    conn = platform_conn()
+    if not conn:
+        raise WhatsAppError("The admin has not chosen the OmniStudio WhatsApp number yet.")
+    code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(8))
+    run("DELETE FROM wa_user_codes WHERE user_id = ? OR expires_at < ?", (user_id, time.time()))
+    run("INSERT INTO wa_user_codes (code, user_id, expires_at) VALUES (?, ?, ?)", (code, user_id, time.time() + LINK_CODE_TTL))
+    digits = re.sub(r"\D", "", conn["secrets"].get("phone", ""))
+    return {"code": f"OMNI {code}", "link": f"https://wa.me/{digits}?text=OMNI%20{code}" if digits else "",
+            "minutes": LINK_CODE_TTL // 60, "number": conn["secrets"].get("phone", "")}
+
+
+def _try_user_link(conn: dict, chat: dict, text: str) -> bool:
+    match = USER_LINK_RE.match(text)
+    if not match or not is_platform(conn):
+        return False
+    code = row("SELECT * FROM wa_user_codes WHERE code = ? AND expires_at > ?", (match.group(1).upper(), time.time()))
+    if not code or not run("DELETE FROM wa_user_codes WHERE code = ?", (code["code"],)):  # single use
+        send_text(conn, chat, "This code is not valid any more. Create a new one in OmniStudio, Social Hub, Drive videos.", "system")
+        return True
+    other = row("SELECT user_id FROM wa_links WHERE contact = ?", (chat["contact"],))
+    if other and other["user_id"] != code["user_id"]:
+        send_text(conn, chat, "This WhatsApp is already linked to another OmniStudio account. Unlink it there first.", "system")
+        return True
+    run("DELETE FROM wa_links WHERE user_id = ?", (code["user_id"],))
+    run("INSERT INTO wa_links (user_id, contact, linked_at) VALUES (?, ?, ?)", (code["user_id"], chat["contact"], time.time()))
+    send_text(conn, chat, "Linked. When new videos arrive in your Drive folder I will message you here with a title, "
+              "caption and description. You can also ask me \"what can you do?\" at any time.", "system")
+    return True
+
+
+def send_template(conn: dict, chat: dict, name: str, language: str, params: list[str], body: str) -> None:
+    """A message Meta approved in advance: the only kind allowed when the person has not written for 24 hours."""
+    address = {"to": chat["contact"]} if chat["contact"].isdigit() else {"recipient": chat["contact"]}
+    reply = call("POST", f"{conn['external_id']}/messages", conn["secrets"]["access_token"], json={
+        "messaging_product": "whatsapp", "recipient_type": "individual", **address, "type": "template",
+        "template": {"name": name, "language": {"code": language or "en"},
+                     "components": [{"type": "body", "parameters": [{"type": "text", "text": p[:200]} for p in params]}]}})
+    wamid = (reply.get("messages") or [{}])[0].get("id")
+    _record(chat["id"], wamid, "out", "system", "text", body, status="sent")
+
+
+def window_open(chat: dict) -> bool:
+    return time.time() - chat["last_in_at"] < WINDOW - 300
+
+
 # ---------------------------------------------------------------- managers
 def new_link_code(conn: dict) -> dict:
     code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(8))
@@ -180,6 +267,8 @@ def _try_link(conn: dict, chat: dict, text: str) -> bool:
 
 
 def is_manager(chat: dict) -> bool:
+    if linked_user(chat):
+        return True
     return bool(row("SELECT 1 AS x FROM wa_managers WHERE conn_id = ? AND contact IN (?, ?)",
                     (chat["conn_id"], chat["contact"], chat["wa_user_id"] or chat["contact"])))
 
@@ -356,7 +445,7 @@ def _receive(conn: dict, message: dict, people: list[dict]) -> None:
             return
         if text.strip().lower() == "start" and chat["stopped"]:
             run("UPDATE wa_chats SET stopped = 0 WHERE id = ?", (chat["id"],))
-        if _try_link(conn, chat, text):
+        if _try_link(conn, chat, text) or _try_user_link(conn, chat, text):
             run("UPDATE wa_chats SET unread = 0, answered_id = (SELECT MAX(id) FROM wa_messages WHERE chat_id = ?) "
                 "WHERE id = ?", (chat["id"], chat["id"]))
             return
@@ -380,7 +469,7 @@ def _fetch_media(conn: dict, chat: dict, message: dict, kind: str, wa_media_id: 
             suffix = EXTENSIONS.get(mime.split(";")[0])
             if not suffix:
                 raise WhatsAppError("Send photos as JPG/PNG and videos as MP4.")
-            stored = media.store(conn["owner_id"], f"whatsapp-{time.strftime('%Y%m%d-%H%M%S')}{suffix}", [data])
+            stored = media.store(linked_user(chat) or conn["owner_id"], f"whatsapp-{time.strftime('%Y%m%d-%H%M%S')}{suffix}", [data])
             run("UPDATE wa_messages SET media_id = ? WHERE wamid = ?", (stored["id"], message["id"]))
     except Exception as exc:  # the text part of the message is still answered
         logger.warning("WhatsApp media skipped: %s", exc)
@@ -413,6 +502,7 @@ def view(conn_id: str, owner_id: str) -> dict:
     for hidden in ("link_code", "link_expires", "owner_id"):
         agent.pop(hidden)
     agent["enabled"] = bool(agent["enabled"])
+    agent["platform"] = bool(agent.get("platform"))
     from hub.wa_agent import skills_of  # wa_agent imports this module
     agent["skills"] = skills_of(agent)
     agent["manager_skills"] = skills_of(agent, manager=True)
