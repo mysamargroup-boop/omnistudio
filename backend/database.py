@@ -19,6 +19,38 @@ DB_FILE = settings.OUTPUTS_PATH / "omnistudio.db"
 def is_postgres() -> bool:
     return bool(settings.DATABASE_URL and settings.DATABASE_URL.startswith(("postgres://", "postgresql://")))
 
+_pg_pool = None
+_pg_pool_lock = __import__("threading").Lock()
+
+
+def _pg():
+    """A pooled Postgres connection (OmniStudio's own Postgres on the VPS when DATABASE_URL is set)."""
+    global _pg_pool
+    with _pg_pool_lock:
+        if _pg_pool is None:
+            from psycopg2.pool import ThreadedConnectionPool
+            _pg_pool = ThreadedConnectionPool(1, 12, settings.DATABASE_URL, connect_timeout=10)
+    return _pg_pool
+
+
+@contextmanager
+def _pg_session():
+    from services.pg_compat import PgConnection
+
+    pool = _pg()
+    raw = pool.getconn()
+    try:
+        yield PgConnection(raw)
+    finally:
+        try:
+            raw.rollback()  # anything not committed by the caller is dropped, as with SQLite
+        except Exception:
+            raw.close()
+            pool.putconn(raw, close=True)
+        else:
+            pool.putconn(raw)
+
+
 def get_sqlite_conn():
     """Returns a raw SQLite connection. For new code, prefer `with db_session() as conn:`."""
     conn = sqlite3.connect(str(DB_FILE), timeout=30.0)
@@ -27,7 +59,11 @@ def get_sqlite_conn():
 
 @contextmanager
 def db_session():
-    """Context manager providing a safe, automatically closed SQLite connection."""
+    """A connection that is closed (or returned to the pool) afterwards: Postgres when DATABASE_URL is set, else SQLite."""
+    if is_postgres():
+        with _pg_session() as conn:
+            yield conn
+        return
     conn = sqlite3.connect(str(DB_FILE), timeout=30.0)
     conn.row_factory = sqlite3.Row
     try:
@@ -40,7 +76,7 @@ def db_session():
 
 @contextmanager
 def get_db_cursor():
-    """Context manager providing an active SQLite cursor with automatic commit/rollback."""
+    """An active cursor with automatic commit/rollback."""
     with db_session() as conn:
         cur = conn.cursor()
         try:
@@ -52,29 +88,11 @@ def get_db_cursor():
 
 def init_database():
     """Initialize database tables for SQLite or execute schema on PostgreSQL"""
-    if is_postgres():
-        try:
-            import psycopg2
-            conn = psycopg2.connect(settings.DATABASE_URL, sslmode="require", connect_timeout=10)
-            try:
-                with conn.cursor() as cur:
-                    schema_path = Path(__file__).parent / "db" / "schema.sql"
-                    if schema_path.exists():
-                        with open(schema_path, "r", encoding="utf-8") as f:
-                            cur.execute(f.read())
-                    conn.commit()
-            finally:
-                conn.close()
-            return {"success": True, "provider": "PostgreSQL", "status": "initialized"}
-        except Exception as e:
-            db_logger.error("Postgres init error: %s", e)
-            return {"success": False, "error": str(e)}
-    else:
-        # SQLite local initialization
+    if True:  # one schema for SQLite and Postgres (statements are translated for Postgres)
         try:
             with db_session() as conn:
                 cur = conn.cursor()
-                # Enable WAL mode for better concurrency
+                # Enable WAL mode for better concurrency (ignored on Postgres)
                 cur.execute("PRAGMA journal_mode=WAL")
                 cur.execute("PRAGMA synchronous=NORMAL")
                 cur.execute("PRAGMA cache_size=-64000")  # 64MB cache
@@ -314,7 +332,7 @@ def init_database():
                     cur.execute("CREATE INDEX IF NOT EXISTS idx_assets_filename ON assets(filename)")
                     cur.execute("CREATE INDEX IF NOT EXISTS idx_assets_type ON assets(asset_type)")
                     cur.execute("CREATE INDEX IF NOT EXISTS idx_assets_created ON assets(created_at)")
-                    cur.execute("CREATE INDEX IF NOT EXISTS idx_generations_prompt_output ON generations(prompt, output_url)")
+                    cur.execute("CREATE INDEX IF NOT EXISTS idx_generations_output ON generations(output_url)")  # prompts can be too long to index on Postgres
                     cur.execute("CREATE INDEX IF NOT EXISTS idx_generations_created ON generations(created_at)")
                     cur.execute("CREATE INDEX IF NOT EXISTS idx_generations_service ON generations(service_type)")
                     db_logger.info("Performance indexes created/verified")
@@ -322,9 +340,9 @@ def init_database():
                     db_logger.warning("[SQLite Index Warning] %s", idx_e)
 
                 conn.commit()
-            return {"success": True, "provider": "Local SQLite", "status": "initialized"}
+            return {"success": True, "provider": "PostgreSQL" if is_postgres() else "Local SQLite", "status": "initialized"}
         except Exception as e:
-            db_logger.error("SQLite init error: %s", e)
+            db_logger.error("Database init error: %s", e)
             return {"success": False, "error": str(e)}
 
 def test_db_connection(url: Optional[str] = None) -> dict:

@@ -57,7 +57,7 @@ def default_provider(user_id: str) -> str:
 
 
 def set_default(user_id: str, provider: str) -> None:
-    run("UPDATE user_ai_keys SET is_default = (provider = ?) WHERE user_id = ?", (provider, user_id))
+    run("UPDATE user_ai_keys SET is_default = CASE WHEN provider = ? THEN 1 ELSE 0 END WHERE user_id = ?", (provider, user_id))
 
 
 def resolve(user: dict, provider: str = "") -> tuple[str, str, str]:

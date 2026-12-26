@@ -18,7 +18,7 @@ def sanitize_filename(filename: str) -> str:
         raise HTTPException(status_code=400, detail="Filename cannot be empty")
     
     # Strip directory components
-    base = os.path.basename(filename.strip())
+    base = filename.strip().replace("\\", "/").rsplit("/", 1)[-1]  # Windows paths too, also on the Linux server
     # Remove null bytes
     base = base.replace("\x00", "")
     # Remove traversal sequences

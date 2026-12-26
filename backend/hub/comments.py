@@ -90,8 +90,8 @@ def set_enabled(rule_id: str, enabled: bool) -> None:
 def listing(owner_id: str) -> list[dict]:
     found = rows("SELECT * FROM comment_rules WHERE owner_id = ? ORDER BY created_at DESC", (owner_id,))
     counts = {r["rule_id"]: r for r in rows(
-        "SELECT rule_id, COUNT(*) AS comments, SUM(status = 'delivered') AS delivered, SUM(status = 'waiting') AS waiting, "
-        "SUM(status = 'failed') AS failed FROM comment_events WHERE owner_id = ? GROUP BY rule_id", (owner_id,))}
+        "SELECT rule_id, COUNT(*) AS comments, SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) AS delivered, SUM(CASE WHEN status = 'waiting' THEN 1 ELSE 0 END) AS waiting, "
+        "SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed FROM comment_events WHERE owner_id = ? GROUP BY rule_id", (owner_id,))}
     for rule in found:
         rule.update(keywords=json.loads(rule["keywords"]), public_replies=json.loads(rule["public_replies"]))
         for flag in ("ai_reply", "follow_gate", "enabled"):

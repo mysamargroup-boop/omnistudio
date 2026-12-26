@@ -288,7 +288,7 @@ def init_hub_db() -> None:
                     try:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
                     except Exception as exc:  # another worker added it first
-                        if "duplicate column" not in str(exc).lower():
+                        if not any(w in str(exc).lower() for w in ("duplicate column", "already exists")):
                             raise
         conn.commit()
 

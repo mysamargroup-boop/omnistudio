@@ -49,8 +49,10 @@ def create_system_backup() -> Dict[str, Any]:
 
     try:
         # ── 1. SQLite Online Snapshot ──
-        from database import DB_FILE
-        if Path(DB_FILE).exists():
+        from database import DB_FILE, is_postgres
+        if is_postgres():  # the omni-pgbackup container writes daily pg_dump files next to the app
+            manifest["database"] = "PostgreSQL: see the daily pg_dump files in pg-backups on the server"
+        elif Path(DB_FILE).exists():
             target_sqlite_file = staging_dir / "omnistudio.db"
             src_conn = sqlite3.connect(str(DB_FILE), timeout=30.0)
             dst_conn = sqlite3.connect(str(target_sqlite_file))

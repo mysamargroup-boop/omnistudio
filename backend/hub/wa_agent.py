@@ -55,7 +55,7 @@ def voice_to_text(conn: dict, audio: bytes, mime: str) -> str:
 
 
 def _history(chat_id: str, limit: int) -> list[dict]:
-    found = rows("SELECT * FROM (SELECT * FROM wa_messages WHERE chat_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id",
+    found = rows("SELECT * FROM (SELECT * FROM wa_messages WHERE chat_id = ? ORDER BY id DESC LIMIT ?) AS recent ORDER BY id",
                  (chat_id, limit))
     return [{"who": "THEM" if m["direction"] == "in" else "US", "text": m["body"], "kind": m["kind"],
              "media_id": m["media_id"]} for m in found]
@@ -87,8 +87,8 @@ def respond(conn: dict, chat_id: str) -> None:
 
 
 def _unanswered(chat_id: str) -> int:
-    found = row("SELECT MAX(m.id) AS last, c.answered_id FROM wa_messages m JOIN wa_chats c ON c.id = m.chat_id "
-                "WHERE c.id = ? AND m.direction = 'in'", (chat_id,))
+    found = row("SELECT (SELECT MAX(id) FROM wa_messages WHERE chat_id = c.id AND direction = 'in') AS last, c.answered_id "
+                "FROM wa_chats c WHERE c.id = ?", (chat_id,))
     return found["last"] if found and found["last"] and found["last"] > found["answered_id"] else 0
 
 

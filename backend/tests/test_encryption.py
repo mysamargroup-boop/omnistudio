@@ -6,7 +6,7 @@ tamper resistance, non-ASCII Unicode credentials, and SQLite database persistenc
 
 import pytest
 from encryption import encrypt_value, decrypt_value, is_encrypted, get_encryption_key, get_fernet
-from database import db_save_setting, db_get_all_settings, get_sqlite_conn
+from database import db_save_setting, db_get_all_settings, db_session
 
 
 # =====================================================================
@@ -112,12 +112,9 @@ def test_db_save_setting_stores_encrypted_in_sqlite():
     try:
         db_save_setting(test_key, raw_secret)
 
-        # Inspect raw row in SQLite
-        conn = get_sqlite_conn()
-        cur = conn.cursor()
-        cur.execute("SELECT setting_value FROM studio_settings WHERE setting_key = ?", (test_key,))
-        row = cur.fetchone()
-        conn.close()
+        # Inspect the raw row (SQLite or Postgres)
+        with db_session() as conn:
+            row = conn.execute("SELECT setting_value FROM studio_settings WHERE setting_key = ?", (test_key,)).fetchone()
 
         assert row is not None
         stored_raw = row[0]
@@ -130,8 +127,6 @@ def test_db_save_setting_stores_encrypted_in_sqlite():
         assert settings_map.get(test_key) == raw_secret
 
     finally:
-        conn = get_sqlite_conn()
-        cur = conn.cursor()
-        cur.execute("DELETE FROM studio_settings WHERE setting_key = ?", (test_key,))
-        conn.commit()
-        conn.close()
+        with db_session() as conn:
+            conn.execute("DELETE FROM studio_settings WHERE setting_key = ?", (test_key,))
+            conn.commit()

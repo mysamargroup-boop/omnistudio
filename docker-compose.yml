@@ -35,6 +35,8 @@ services:
       - R2_BUCKET_NAME=${R2_BUCKET_NAME}
       - R2_PUBLIC_DOMAIN=${R2_PUBLIC_DOMAIN}
       - FAL_KEY=${FAL_KEY}
+      # OmniStudio's own Postgres (omni-postgres below). Empty = the old SQLite file in outputs/.
+      - DATABASE_URL=${OMNI_DATABASE_URL:-}
     volumes:
       # Mount outputs directory so videos, images, and database persist on the host
       - ./backend/outputs:/app/outputs
@@ -115,6 +117,56 @@ services:
     networks:
       - omnistudio-network
 
+  # OmniStudio's own PostgreSQL. Separate from the other projects on this server; reachable only by OmniStudio
+  # containers and, for admin work, from the server itself on 127.0.0.1:5433. Watchtower never updates it.
+  omni-postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=omnistudio
+      - POSTGRES_DB=omnistudio
+      - POSTGRES_PASSWORD=${OMNI_PG_PASSWORD:?set OMNI_PG_PASSWORD in .env}
+    volumes:
+      - omni-pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
+    networks:
+      - omnistudio-network
+    mem_limit: 768m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U omnistudio -d omnistudio"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # A full pg_dump every day into ./pg-backups on the server; the last 14 are kept
+  omni-pgbackup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      - PGPASSWORD=${OMNI_PG_PASSWORD:?set OMNI_PG_PASSWORD in .env}
+    volumes:
+      - ./pg-backups:/backups
+    networks:
+      - omnistudio-network
+    depends_on:
+      - omni-postgres
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          sleep 120
+          pg_dump -h omni-postgres -U omnistudio -d omnistudio -Fc -f /backups/omnistudio-$$(date +%Y%m%d-%H%M).dump \
+            && find /backups -name 'omnistudio-*.dump' -mtime +14 -delete
+          sleep 86280
+        done
+    mem_limit: 256m
+
   # Watchtower for automatic continuous deployment from GHCR (updates within 60s of git push)
   watchtower:
     image: containrrr/watchtower
@@ -138,4 +190,5 @@ networks:
 
 volumes:
   higgsfield-home:
+  omni-pgdata:
 

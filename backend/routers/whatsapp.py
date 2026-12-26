@@ -60,7 +60,7 @@ class PinRequest(BaseModel):
 def numbers(user: dict = Depends(current_user)):
     found = [c for c in connections.listing(user["user_id"]) if c["platform"] == "whatsapp"]
     waiting = {r["conn_id"]: r for r in rows(
-        "SELECT conn_id, SUM(needs_human != '') AS needs, SUM(unread > 0) AS unread FROM wa_chats WHERE owner_id = ? GROUP BY conn_id",
+        "SELECT conn_id, SUM(CASE WHEN needs_human != '' THEN 1 ELSE 0 END) AS needs, SUM(CASE WHEN unread > 0 THEN 1 ELSE 0 END) AS unread FROM wa_chats WHERE owner_id = ? GROUP BY conn_id",
         (user["user_id"],))}
     for item in found:
         counts = waiting.get(item["id"], {})
@@ -288,10 +288,17 @@ def delete_chat(chat_id: str, user: dict = Depends(current_user)):
 def stats(conn_id: str, user: dict = Depends(current_user)):
     _number(conn_id, user)
     since = time.time() - 30 * 86400
-    daily = rows("SELECT date(m.created_at, 'unixepoch', '+330 minutes') AS day, SUM(m.direction = 'in') AS received, "
-                 "SUM(m.author = 'ai') AS ai, SUM(m.author = 'human') AS human FROM wa_messages m JOIN wa_chats c ON c.id = m.chat_id "
-                 "WHERE c.conn_id = ? AND m.created_at > ? GROUP BY day ORDER BY day", (conn_id, since))
-    totals = row("SELECT COUNT(*) AS chats, SUM(lead_at > 0) AS leads, SUM(needs_human != '') AS waiting, SUM(stopped) AS stopped "
+    # counted per day (India time) in Python, so the same query works on SQLite and Postgres
+    by_day: dict[str, dict] = {}
+    for m in rows("SELECT m.created_at, m.direction, m.author FROM wa_messages m JOIN wa_chats c ON c.id = m.chat_id "
+                  "WHERE c.conn_id = ? AND m.created_at > ?", (conn_id, since)):
+        day = time.strftime("%Y-%m-%d", time.gmtime(m["created_at"] + 330 * 60))
+        item = by_day.setdefault(day, {"day": day, "received": 0, "ai": 0, "human": 0})
+        item["received"] += m["direction"] == "in"
+        item["ai"] += m["author"] == "ai"
+        item["human"] += m["author"] == "human"
+    daily = [by_day[d] for d in sorted(by_day)]
+    totals = row("SELECT COUNT(*) AS chats, SUM(CASE WHEN lead_at > 0 THEN 1 ELSE 0 END) AS leads, SUM(CASE WHEN needs_human != '' THEN 1 ELSE 0 END) AS waiting, SUM(stopped) AS stopped "
                  "FROM wa_chats WHERE conn_id = ? AND last_at > ?", (conn_id, since))
     return {"daily": daily, "totals": {**{k: v or 0 for k, v in totals.items()},
                                        **{k: sum(d[k] or 0 for d in daily) for k in ("received", "ai", "human")}}}
